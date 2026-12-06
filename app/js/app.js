@@ -154,6 +154,7 @@
     document.documentElement.dataset.tema = store.tema();
     const m = location.hash.match(/chave=([^&]+)/);
     if (m) { localStorage.setItem('sp2.chave', decodeURIComponent(m[1])); localStorage.setItem('sp2.modo', 'nuvem'); history.replaceState(null, '', location.pathname + '#/painel'); }
+    if (!store.chave() && window.SP_CONFIG && SP_CONFIG.lojaChave) { localStorage.setItem('sp2.chave', SP_CONFIG.lojaChave); localStorage.setItem('sp2.modo', 'nuvem'); }
     const modo = store.modoEscolhido();
     if (modo === 'nuvem' && store.chave()) return store.configurado() ? iniciar('nuvem', store.chave()) : telaConectar('Sem internet para carregar a sincronização. Verifique a conexão e recarregue a página.');
     if (modo === 'local') return iniciar('local');

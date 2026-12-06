@@ -4,5 +4,6 @@
    Vazio = app roda só em modo local. */
 window.SP_CONFIG = {
   supabaseUrl: 'https://chnebivdbwabitgvmkat.supabase.co',
-  supabaseKey: 'sb_publishable_u5aedyAAum54EeiDdk4vBQ_E6JQmzRL'
+  supabaseKey: 'sb_publishable_u5aedyAAum54EeiDdk4vBQ_E6JQmzRL',
+  lojaChave: decodeURIComponent('sp-gdu_KYk3wxVsU38kSJakql-4') // acesso direto, sem pedir chave (decisão do Douglas 06/12/2026: dados ficam acessíveis a quem tiver o endereço)
 };
