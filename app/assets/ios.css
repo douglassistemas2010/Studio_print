@@ -175,3 +175,13 @@ body:has(.drawer) .tabbar { opacity: 0; pointer-events: none; transition: opacit
   #btNovoPedido { width: 40px; padding: 0; } #btNovoPedido .rot { display: none; }
   .top-acoes { gap: 6px; }
 }
+
+/* ---------- Alinhamento e organização (06/12) ----------
+   Campos lado a lado alinham pelo topo: rótulo e caixa na mesma altura,
+   mesmo quando o vizinho tem texto de ajuda embaixo. */
+.c2, .c3 { align-items: start; }
+.campo { align-content: start; grid-template-rows: auto auto; }
+.campo > label { min-height: 18px; line-height: 18px; }
+.campo .dica { line-height: 1.35; }
+.item-top { align-items: center; }
+#pPrev { height: 44px !important; border-radius: 13px; }
