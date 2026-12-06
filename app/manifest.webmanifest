@@ -1,0 +1,10 @@
+{
+  "name": "Studio Print — Gestão de impressão 3D",
+  "short_name": "Studio Print",
+  "start_url": "./#/painel",
+  "display": "standalone",
+  "background_color": "#0b0d11",
+  "theme_color": "#0b0d11",
+  "lang": "pt-BR",
+  "icons": [{ "src": "assets/apple-touch-icon.png", "sizes": "256x256", "type": "image/png" }]
+}
