@@ -112,24 +112,33 @@
       return (refs || []).filter(r => r && r.codigo && r.descricao).map(r => ({ codigo: String(r.codigo).trim(), descricao: String(r.descricao).trim(), valor: r.valor === null || r.valor === undefined || r.valor === '' ? null : Number(r.valor), peso_g: r.peso_g ? Number(r.peso_g) : null, horas: r.horas_impressao ? Number(r.horas_impressao) : (r.horas ? Number(r.horas) : null) }));
     },
     /* Mescla no catálogo: códigos existentes são preservados (não sobrescreve edições). */
-    async importarCatalogo(lista) {
-      const existentes = new Set(estado.catalogo.map(c => String(c.codigo).toLowerCase()));
-      const novos = lista.filter(r => !existentes.has(String(r.codigo).toLowerCase()));
-      const vistos = new Set(); const unicos = novos.filter(r => { const k = String(r.codigo).toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true; });
-      if (unicos.length) await this.salvarVarios('catalogo', unicos);
-      return { novos: unicos.length, ignorados: lista.length - unicos.length };
+    /* atualizar=true: códigos existentes recebem valor/peso/horas do arquivo (só campos preenchidos). */
+    async importarCatalogo(lista, atualizar) {
+      const porCodigo = new Map(estado.catalogo.map(c => [String(c.codigo).toLowerCase(), c]));
+      const vistos = new Set(), novos = [], mudados = [];
+      lista.forEach(r => { const k = String(r.codigo).toLowerCase(); if (vistos.has(k)) return; vistos.add(k);
+        const ex = porCodigo.get(k);
+        if (!ex) { novos.push(r); return; }
+        if (!atualizar) return;
+        const patch = {}; ['valor', 'peso_g', 'horas'].forEach(f => { if (r[f] !== null && r[f] !== undefined && Number(r[f]) !== Number(ex[f])) patch[f] = r[f]; });
+        if (Object.keys(patch).length) mudados.push(Object.assign({}, ex, patch)); });
+      const todos = novos.concat(mudados);
+      if (todos.length) await this.salvarVarios('catalogo', todos);
+      return { novos: novos.length, atualizados: mudados.length, ignorados: lista.length - novos.length - mudados.length };
     },
-    async importarLegado(leg) {
+    async importarLegado(leg, atualizar) {
       const r = { parametros: false, catalogo: { novos: 0, ignorados: 0 }, calculos: 0 };
-      if (leg.parametros) {
+      if (leg.parametros && (atualizar || !this.cfg.custoFilamentoKg)) {
         const p = leg.parametros; await this.salvarConfig({ custoFilamentoKg: Number(p.custoFilamentoKg) || 0, energiaH: Number(p.energiaImpressora) || 0, depreciacaoH: Number(p.custoDepreciacaoH) || 0, markup: p.markup === undefined ? 100 : Number(p.markup) || 0 });
         r.parametros = true;
       }
-      if (leg.referencias && leg.referencias.length) r.catalogo = await this.importarCatalogo(this.converterReferencias(leg.referencias));
-      if (leg.itens && leg.itens.length && !estado.calculos.length) {
-        await this.salvarVarios('calculos', leg.itens.map(x => ({ dados: x, criado_em: new Date(Number(x.id) > 1e12 ? Number(x.id) : Date.now()).toISOString() })));
-        r.calculos = leg.itens.length;
-        const ultimo = leg.itens[leg.itens.length - 1]; if (ultimo && Number(ultimo.valor_hora_esforco) > 0 && !this.cfg.trabalhoH) await this.salvarConfig({ trabalhoH: Number(ultimo.valor_hora_esforco) });
+      if (leg.referencias && leg.referencias.length) r.catalogo = await this.importarCatalogo(this.converterReferencias(leg.referencias), atualizar);
+      const jaTem = new Set(estado.calculos.map(c => c.dados && String(c.dados.id)));
+      const calcNovos = (leg.itens || []).filter(x => !jaTem.has(String(x.id)));
+      if (calcNovos.length) {
+        await this.salvarVarios('calculos', calcNovos.map(x => ({ dados: x, criado_em: new Date(Number(x.id) > 1e12 ? Number(x.id) : Date.now()).toISOString() })));
+        r.calculos = calcNovos.length;
+        const ultimo = calcNovos[calcNovos.length - 1]; if (ultimo && Number(ultimo.valor_hora_esforco) > 0 && !this.cfg.trabalhoH) await this.salvarConfig({ trabalhoH: Number(ultimo.valor_hora_esforco) });
       }
       return r;
     },

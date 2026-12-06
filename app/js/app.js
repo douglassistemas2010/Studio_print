@@ -132,16 +132,19 @@
   }
 
   /* Catálogo vazio: traz dados do app antigo deste navegador ou o catálogo inicial. */
+  /* Cada aparelho traz uma vez o que tiver do app antigo (soma, nunca apaga nem sobrescreve).
+     Catálogo ainda vazio depois disso → catálogo inicial da planilha. */
   async function primeiraCarga() {
-    const e = store.estado; if (e.catalogo.length) return;
+    const e = store.estado, leg = store.legado();
+    const flag = 'sp2.legado.' + (e.empresa && e.empresa.id);
     try {
-      const leg = store.legado();
-      if (leg.referencias || leg.parametros || leg.itens.length) {
-        const r = await store.importarLegado(leg);
-        const extra = leg.referencias ? { novos: 0 } : await store.importarCatalogo(SP.seedCatalogo);
-        SP.ui.toast(`Dados do app antigo trazidos: ${r.catalogo.novos + extra.novos} peças${r.parametros ? ', base de custos' : ''}.`);
-      } else { await store.importarCatalogo(SP.seedCatalogo); SP.ui.toast(`Catálogo inicial carregado: ${SP.seedCatalogo.length} peças.`); }
-    } catch (err) { console.warn(err); SP.ui.toast('Não foi possível carregar o catálogo inicial: ' + err.message, 'erro'); }
+      if ((leg.referencias || leg.parametros || leg.itens.length) && !localStorage.getItem(flag)) {
+        const r = await store.importarLegado(leg, false);
+        localStorage.setItem(flag, new Date().toISOString());
+        if (r.catalogo.novos || r.parametros || r.calculos) SP.ui.toast(`Trazido do app antigo: ${r.catalogo.novos} peças${r.parametros ? ', base de custos' : ''}${r.calculos ? `, ${r.calculos} cálculos` : ''}.`);
+      }
+      if (!store.estado.catalogo.length) { const r = await store.importarCatalogo(SP.seedCatalogo); SP.ui.toast(`Catálogo inicial carregado: ${r.novos} peças.`); }
+    } catch (err) { console.warn(err); SP.ui.toast('Não foi possível trazer os dados antigos: ' + err.message, 'erro'); }
   }
 
   store.on(() => { if (document.getElementById('conteudo')) render(); });
