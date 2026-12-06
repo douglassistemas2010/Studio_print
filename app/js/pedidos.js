@@ -209,7 +209,7 @@
           <div class="campo"><label for="pPrazo">Prazo combinado</label><input id="pPrazo" type="date" value="${esc(st.prazo || '')}"></div>
         </div>
         <div class="c2">
-          ${U.campo({ id: 'pHoras', rotulo: 'Tempo de impressão do pedido', modo: 'text', suf: 'h', ph: '0:00', dica: 'Somado das peças. Altere se precisar.' })}
+          ${U.campo({ id: 'pHoras', rotulo: 'Tempo de impressão do pedido', modo: 'text', suf: 'h', ph: 'automático', dica: 'Somado das peças. Altere se precisar.' })}
           <div class="campo"><label>Previsão</label><div id="pPrev" class="aviso t-blue" style="height:40px;padding:0 12px;align-items:center"></div></div>
         </div>
         <div class="campo"><label for="pObs">Observações</label><textarea id="pObs" placeholder="Cor, acabamento, endereço de entrega…">${esc(st.obs || '')}</textarea></div>
@@ -236,8 +236,8 @@
       return `<div class="item" data-it="${it.id}">
         <div class="item-top">
           <div class="campo"><label class="sr" for="iDesc${idx}">Peça</label><div class="entrada"><input id="iDesc${idx}" data-f="desc" value="${esc(it.descricao)}" placeholder="Buscar no catálogo ou digitar peça avulsa" autocomplete="off"><div class="sugestoes hidden"></div></div></div>
-          <div class="campo"><label class="sr" for="iQtd${idx}">Quantidade</label><div class="entrada com-suf"><input id="iQtd${idx}" data-f="qtd" inputmode="numeric" value="${it.qtd}"><span class="suf">un</span></div></div>
-          <div class="campo campo-preco"><label class="sr" for="iPreco${idx}">Preço unitário</label><div class="entrada com-pre"><span class="pre">R$</span><input id="iPreco${idx}" data-f="preco" inputmode="decimal" value="${U.fmtCampoNum(it.preco_unit)}"></div></div>
+          <div class="campo"><label class="sr" for="iQtd${idx}">Quantidade</label><div class="entrada com-suf"><input id="iQtd${idx}" data-f="qtd" inputmode="numeric" placeholder="qtd" value="${it.qtd}"><span class="suf">un</span></div></div>
+          <div class="campo campo-preco"><label class="sr" for="iPreco${idx}">Preço unitário</label><div class="entrada com-pre"><span class="pre">R$</span><input id="iPreco${idx}" data-f="preco" inputmode="decimal" placeholder="preço" value="${it.preco_unit ? U.fmtCampoNum(it.preco_unit) : ''}"></div></div>
           <button class="icon-btn" data-rm aria-label="Remover peça">${icone('lixo')}</button>
         </div>
         <div class="item-info" data-info></div>
@@ -289,7 +289,7 @@
       box.querySelectorAll('[data-b]').forEach(inp => inp.addEventListener('input', () => { const k = inp.dataset.b; const v = k.endsWith('horas') ? U.lerHoras(inp.value) : U.lerNum(inp.value); const ok = v === null || v >= 0; inp.classList.toggle('invalido', !ok); if (ok) { it.base[k] = v; recalcular(it); atualizar(it); } }));
       box.querySelector('[data-rm]').onclick = () => { st.itens = st.itens.filter(x => x !== it); if (!st.itens.length) st.itens.push(novoItem()); renderItens(); };
       box.addEventListener('click', e => {
-        if (e.target.closest('[data-auto]')) { e.preventDefault(); it.manual = false; recalcular(it); iP.value = U.fmtCampoNum(it.preco_unit); atualizar(it); }
+        if (e.target.closest('[data-auto]')) { e.preventDefault(); it.manual = false; recalcular(it); iP.value = it.preco_unit ? U.fmtCampoNum(it.preco_unit) : ''; atualizar(it); }
         if (e.target.closest('[data-tg-medidas]')) { e.preventDefault(); const m = box.querySelector('[data-medidas]'); m.classList.toggle('hidden'); it._medidas = !m.classList.contains('hidden'); atualizar(it); }
       });
     }
@@ -304,7 +304,7 @@
       (soItem ? [soItem] : st.itens).forEach(it => {
         const box = d.el.querySelector(`[data-it="${it.id}"]`); if (!box) return;
         box.querySelector('[data-info]').innerHTML = infoItem(it);
-        const iP = box.querySelector('[data-f="preco"]'); if (!naoTocarPreco && document.activeElement !== iP) iP.value = U.fmtCampoNum(it.preco_unit);
+        const iP = box.querySelector('[data-f="preco"]'); if (!naoTocarPreco && document.activeElement !== iP) iP.value = it.preco_unit ? U.fmtCampoNum(it.preco_unit) : '';
       });
       const t = totais();
       const iH = $('#pHoras'); if (document.activeElement !== iH) iH.value = t.horas ? U.fmtCampoHoras(t.horas) : '';

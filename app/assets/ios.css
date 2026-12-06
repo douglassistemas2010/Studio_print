@@ -185,3 +185,19 @@ body:has(.drawer) .tabbar { opacity: 0; pointer-events: none; transition: opacit
 .campo .dica { line-height: 1.35; }
 .item-top { align-items: center; }
 #pPrev { height: 44px !important; border-radius: 13px; }
+
+/* ---------- Vazio x preenchido (06/12) ----------
+   Vazio: cinza rebaixado + exemplo em itálico claro. Preenchido: branco, contorno e número forte. */
+input::placeholder, textarea::placeholder { color: var(--faint); font-style: italic; font-weight: 400; opacity: 1; }
+.entrada input:placeholder-shown, .campo > input:placeholder-shown, .campo > textarea:placeholder-shown, .entrada textarea:placeholder-shown { background: var(--surface-2); box-shadow: none; }
+.entrada input:not(:placeholder-shown), .campo > input:not(:placeholder-shown), .campo > textarea:not(:placeholder-shown), .entrada textarea:not(:placeholder-shown), .campo > input[type="date"] {
+  background: #fff; box-shadow: inset 0 0 0 1px var(--border-strong), 0 1px 2px rgba(0,0,0,.04); font-weight: 600; color: var(--text); }
+[data-tema="escuro"] .entrada input:not(:placeholder-shown), [data-tema="escuro"] .campo > input:not(:placeholder-shown), [data-tema="escuro"] .campo > textarea:not(:placeholder-shown), [data-tema="escuro"] .campo > input[type="date"] {
+  background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.entrada:has(input:placeholder-shown) .pre, .entrada:has(input:placeholder-shown) .suf { color: var(--faint); }
+.entrada:has(input:not(:placeholder-shown)) .pre, .entrada:has(input:not(:placeholder-shown)) .suf { color: var(--text-2); font-weight: 600; }
+.item .entrada input:placeholder-shown { background: var(--surface-3); }
+.entrada input:focus, .campo > input:focus, .campo > textarea:focus { background: #fff; box-shadow: 0 0 0 2px var(--accent) !important; }
+[data-tema="escuro"] .entrada input:focus, [data-tema="escuro"] .campo > input:focus, [data-tema="escuro"] .campo > textarea:focus { background: rgba(255,255,255,.12); }
+input.invalido { box-shadow: 0 0 0 2px var(--red) !important; }
+.top-busca input:not(:placeholder-shown) { font-weight: 500; }

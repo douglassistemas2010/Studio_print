@@ -106,6 +106,8 @@
   function campo({ id, rotulo, valor = '', pre, suf, dica, tipo = 'text', modo = 'decimal', attrs = '', ph = '' }) {
     const cls = 'entrada' + (pre ? ' com-pre' : '') + (suf ? ' com-suf' : '');
     const im = tipo === 'text' && modo ? ` inputmode="${modo}"` : '';
+    // Exemplo nunca pode parecer valor digitado: "ex. 125,5", "opcional"; vazio = espaço (ativa :placeholder-shown)
+    ph = !ph ? ' ' : /^0([,.]0+)?$/.test(ph) ? 'opcional' : /^[\d(@]/.test(ph) ? 'ex. ' + ph : ph;
     return `<div class="campo"><label for="${id}">${esc(rotulo)}</label><div class="${cls}">${pre ? `<span class="pre">${pre}</span>` : ''}<input id="${id}" name="${id}" type="${tipo}"${im} value="${esc(valor)}" placeholder="${esc(ph)}" autocomplete="off" ${attrs}>${suf ? `<span class="suf">${suf}</span>` : ''}</div>${dica ? `<span class="dica">${dica}</span>` : ''}</div>`;
   }
   const baixar = (nome, conteudo, tipo) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo || 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };

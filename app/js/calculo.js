@@ -27,8 +27,8 @@
             </div>
             <div class="c3">
               ${U.campo({ id: 'kQ', rotulo: 'Quantidade', suf: 'un', modo: 'numeric', valor: calc.qtd, attrs: 'data-k="qtd"' })}
-              ${U.campo({ id: 'kT', rotulo: 'Trabalho/hora', pre: 'R$', valor: calc.trabalhoH === '' ? '' : U.fmtCampoNum(calc.trabalhoH), ph: U.fmtCampoNum(cfg.trabalhoH) || '0', attrs: 'data-k="trabalhoH"' })}
-              ${U.campo({ id: 'kM', rotulo: 'Markup', suf: '%', valor: calc.markup === '' ? '' : U.fmtCampoNum(calc.markup), ph: String(cfg.markup), attrs: 'data-k="markup"' })}
+              ${U.campo({ id: 'kT', rotulo: 'Trabalho/hora', pre: 'R$', valor: calc.trabalhoH === '' ? '' : U.fmtCampoNum(calc.trabalhoH), ph: 'padrão ' + (U.fmtCampoNum(cfg.trabalhoH) || '0'), attrs: 'data-k="trabalhoH"' })}
+              ${U.campo({ id: 'kM', rotulo: 'Markup', suf: '%', valor: calc.markup === '' ? '' : U.fmtCampoNum(calc.markup), ph: 'padrão ' + U.fmtCampoNum(cfg.markup), attrs: 'data-k="markup"' })}
             </div>
             ${U.campo({ id: 'kE', rotulo: 'Extras por unidade', pre: 'R$', valor: U.fmtCampoNum(b.extras), ph: '0,00', dica: 'Argola, ímã, embalagem… também recebem markup.', attrs: 'data-b="extras"' })}
             <p class="faint" style="margin:0;font-size:12.5px">Base: filamento ${moeda(cfg.custoFilamentoKg)}/kg · energia ${moeda(cfg.energiaH)}/h · desgaste ${moeda(cfg.depreciacaoH)}/h · preparo ${moeda(cfg.preparoMesa)}/mesa. <a href="#/config">Alterar</a></p>
