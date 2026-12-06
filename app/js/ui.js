@@ -88,10 +88,16 @@
     if (drawerAtual) drawerAtual.fechar(true);
     const veu = document.createElement('div'); veu.className = 'veu';
     const d = document.createElement('aside'); d.className = 'drawer' + (largo ? ' largo' : ''); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', titulo);
-    d.innerHTML = `<div class="drawer-cab"><div><h2>${esc(titulo)}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><button class="icon-btn" data-fechar aria-label="Fechar">${icone('x')}</button></div><div class="drawer-corpo">${corpo}</div>${rodape ? `<div class="drawer-rodape">${rodape}</div>` : ''}`;
+    d.innerHTML = `<div class="drawer-cab"><span class="alca" aria-hidden="true"></span><div><h2>${esc(titulo)}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><button class="icon-btn" data-fechar aria-label="Fechar">${icone('x')}</button></div><div class="drawer-corpo">${corpo}</div>${rodape ? `<div class="drawer-rodape">${rodape}</div>` : ''}`;
     const tecla = e => { if (e.key === 'Escape' && !document.querySelector('.modal')) api.fechar(); };
     const api = { el: d, fechar(silencioso) { veu.remove(); d.remove(); document.removeEventListener('keydown', tecla); document.body.style.overflow = ''; drawerAtual = null; if (!silencioso && aoFechar) aoFechar(); } };
     veu.addEventListener('click', () => api.fechar()); d.querySelector('[data-fechar]').addEventListener('click', () => api.fechar());
+    // Celular: arrastar o cabeçalho para baixo fecha a folha (gesto do iOS)
+    const cab = d.querySelector('.drawer-cab'); let y0 = null, dy = 0;
+    cab.addEventListener('touchstart', e => { if (!matchMedia('(max-width: 860px)').matches) return; y0 = e.touches[0].clientY; dy = 0; d.style.animation = 'none'; d.style.transition = 'none'; }, { passive: true });
+    cab.addEventListener('touchmove', e => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); d.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    cab.addEventListener('touchend', () => { if (y0 === null) return; y0 = null; d.style.transition = 'transform .28s cubic-bezier(.2,.9,.25,1)';
+      if (dy > 110) { d.style.transform = 'translateY(100%)'; setTimeout(() => api.fechar(), 240); } else d.style.transform = 'none'; });
     document.addEventListener('keydown', tecla); document.body.append(veu, d); document.body.style.overflow = 'hidden';
     drawerAtual = api; setTimeout(() => { const f = d.querySelector('input:not([type=hidden]):not([readonly]), select, textarea'); if (f && !d.contains(document.activeElement) && matchMedia('(min-width: 861px)').matches) f.focus(); }, 60);
     return api;
