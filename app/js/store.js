@@ -2,7 +2,7 @@
    Tabelas: catalogo, clientes, pedidos, calculos. Configuração fica em empresa.config. */
 (function () {
   const SP = window.SP = window.SP || {};
-  const CFG_PADRAO = { custoFilamentoKg: 0, energiaH: 0, depreciacaoH: 0, trabalhoH: 0, preparoMesa: 0, markup: 100, horasDia: 16, impressoras: 1, whatsapp: '', instagram: '' };
+  const CFG_PADRAO = { custoFilamentoKg: 0, energiaH: 0, depreciacaoH: 0, trabalhoH: 0, preparoMesa: 0, markup: 100, horasDia: 16, impressoras: 1, whatsapp: '', instagram: '', orcPagamento: 'Pix ou dinheiro', orcValidade: 7, orcFrase: 'Cada peça é impressa sob medida, camada por camada, com cuidado em cada detalhe. ✨' };
   const TABELAS = ['catalogo', 'clientes', 'pedidos', 'calculos'];
   const COLUNAS = {
     catalogo: ['id', 'codigo', 'descricao', 'valor', 'peso_g', 'horas', 'mesa_qtd', 'mesa_peso_g', 'mesa_horas', 'extras', 'obs'],

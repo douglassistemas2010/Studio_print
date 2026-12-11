@@ -151,22 +151,28 @@
     return l.join('\n');
   };
   P.mensagemOrcamento = (p) => {
-    const cfg = store.cfg, emp = store.estado.empresa.nome, itens = p.itens || [];
-    const l = [`*${String(emp).toUpperCase()}*`, 'Impressão 3D • Peças personalizadas', '', `*ORÇAMENTO #${p.numero}*`, `Data: ${U.data(p.criado_em || new Date())}`, `Cliente: ${p.cliente_nome}`, '', itens.length > 1 ? '*PEÇAS ORÇADAS*' : '*PEÇA ORÇADA*'];
-    itens.forEach((i, n) => {
-      if (n) l.push('');
-      if (i.codigo) l.push(`Referência: ${i.codigo}`);
-      l.push(`Peça: ${i.descricao}`, `Quantidade: ${i.qtd} unidade(s)`, `Valor unitário: ${moeda(i.preco_unit)}`);
-      if (itens.length > 1) l.push(`Subtotal: ${moeda(i.total)}`);
-    });
-    l.push('', '*VALORES*');
-    if (Number(p.desconto) > 0) l.push(`Subtotal: ${moeda(p.subtotal)}`, `Desconto: ${moeda(p.desconto)}`);
-    l.push(`*TOTAL: ${moeda(p.total)}*`);
-    if (Number(p.entrada) > 0) l.push(`Entrada para confirmar a fabricação: ${moeda(p.entrada)}`, `Saldo restante: ${moeda(saldo(p))}`, 'A fabricação será confirmada após o pagamento da entrada.');
-    if (p.prazo) l.push('', '*CONDIÇÕES*', `Previsão de entrega: ${U.data(p.prazo)}`);
-    if (p.obs && p.obs.trim()) l.push('', '*OBSERVAÇÕES*', p.obs.trim());
-    l.push('', `Obrigado por escolher a ${emp}!`, 'Para aprovar ou tirar dúvidas, responda esta mensagem.');
-    if (cfg.instagram) { const ig = String(cfg.instagram).replace(/^@/, ''); l.push('', 'Conheça nossa farm de impressão 3D!', `Instagram: @${ig}`, `https://www.instagram.com/${ig}/`); }
+    const cfg = store.cfg, emp = store.estado.empresa.nome, itens = p.itens || [], nome = primeiroNome(p.cliente_nome);
+    const un = q => `${q} unidade${Number(q) === 1 ? '' : 's'}`;
+    const l = [`*${String(emp).toUpperCase()}* 🖨️`, '_Impressão 3D • Peças personalizadas_', '', `*Orçamento #${p.numero}* · ${U.dataLonga(p.criado_em || new Date())}`, `Olá${nome ? ', ' + nome : ''}! Segue seu orçamento:`, ''];
+    if (itens.length === 1) {
+      const i = itens[0];
+      l.push(`📦 *${i.descricao}*`, i.qtd > 1 ? `${un(i.qtd)} × ${moeda(i.preco_unit)}` : un(i.qtd));
+    } else {
+      l.push('📦 *Peças*'); itens.forEach(i => l.push(`- ${i.qtd}× ${i.descricao} — ${moeda(i.total)}`));
+    }
+    l.push('');
+    if (Number(p.desconto) > 0) l.push(`Subtotal ${moeda(p.subtotal)} · Desconto − ${moeda(p.desconto)}`);
+    l.push(`💰 *Total: ${moeda(p.total)}*`);
+    if (Number(p.entrada) > 0) l.push(`Entrada de ${moeda(p.entrada)} para iniciar · saldo de ${moeda(saldo(p))} na entrega`);
+    if (cfg.orcPagamento) l.push(`Pagamento: ${cfg.orcPagamento}`);
+    const cond = [];
+    if (p.prazo) { const d = new Date(p.prazo + 'T12:00:00'); cond.push(`📅 Entrega até *${U.data(p.prazo)} (${d.toLocaleDateString('pt-BR', { weekday: 'long' })})*`); }
+    if (Number(cfg.orcValidade) > 0) cond.push(`⏳ Orçamento válido por ${cfg.orcValidade} dia${Number(cfg.orcValidade) === 1 ? '' : 's'}`);
+    if (cond.length) l.push('', ...cond);
+    if (p.obs && p.obs.trim()) l.push('', `📝 ${p.obs.trim()}`);
+    l.push('', '> Para confirmar, responda *SIM* 😊', '', `Obrigado pela confiança${nome ? ', ' + nome : ''}! 💚`);
+    if (cfg.orcFrase && cfg.orcFrase.trim()) l.push(`_${cfg.orcFrase.trim()}_`);
+    if (cfg.instagram) { const ig = String(cfg.instagram).trim().replace(/^@/, ''); l.push('', `📸 @${ig} · instagram.com/${ig}`); }
     return l.join('\n');
   };
   P.mensagemPronto = p => [`Olá, ${primeiroNome(p.cliente_nome)}! Seu pedido *#${p.numero}* na *${store.estado.empresa.nome}* está pronto.`, saldo(p) > 0 ? `Saldo a pagar na retirada: *${moeda(saldo(p))}*.` : 'Já está tudo pago.', '', 'Quando fica melhor para você retirar?'].join('\n');
