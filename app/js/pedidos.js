@@ -426,7 +426,7 @@
         const ehOrc = salvo.status === 'orcamento';
         U.toast(ehOrc ? `Orçamento #${salvo.numero} salvo` : novo ? `Pedido #${salvo.numero} criado e colocado na fila` : `Pedido #${salvo.numero} salvo`);
         d.fechar();
-        if (enviar) window.open(U.linkZap(salvo.telefone, ehOrc ? P.mensagemOrcamento(salvo) : P.mensagemConfirmacao(salvo)), '_blank');
+        if (enviar) U.enviarZap(salvo.telefone, ehOrc ? P.mensagemOrcamento(salvo) : P.mensagemConfirmacao(salvo));
       } catch (e) { btns.forEach(b => b.disabled = false); U.toast('Não salvou: ' + e.message, 'erro'); }
     }
     d.el.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
@@ -437,7 +437,7 @@
     if ($('#pSalvar')) $('#pSalvar').onclick = () => salvar(false);
     if ($('#pSalvarZap')) $('#pSalvarZap').onclick = () => salvar(true);
     d.el.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const ok = await P.acao(b.dataset.st, store.estado.pedidos.find(p => p.id === pedido.id)); if (ok) d.fechar(); });
-    d.el.querySelectorAll('[data-zap="pronto"]').forEach(b => b.onclick = () => window.open(U.linkZap(pedido.telefone, P.mensagemPronto(pedido)), '_blank'));
+    d.el.querySelectorAll('[data-zap="pronto"]').forEach(b => b.onclick = () => U.enviarZap(pedido.telefone, P.mensagemPronto(pedido)));
     if ($('#pExcluir')) $('#pExcluir').onclick = async () => { if (await U.confirmar({ titulo: `Excluir pedido #${pedido.numero}?`, texto: 'O pedido some do histórico e dos relatórios. Não dá para desfazer.', ok: 'Excluir', perigo: true })) { await store.remover('pedidos', pedido.id); d.fechar(); U.toast('Pedido excluído'); } };
   };
 

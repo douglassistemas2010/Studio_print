@@ -59,7 +59,11 @@
   const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const soDigitos = s => String(s || '').replace(/\D/g, '');
   const telefone = s => { const d = soDigitos(s).replace(/^55(?=\d{10,11}$)/, ''); if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`; if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return s || ''; };
-  const linkZap = (tel, msg) => { let d = soDigitos(tel); if (d && d.length <= 11) d = '55' + d; return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`; };
+  // Celular: wa.me (abre o app). Computador: WhatsApp Web — o WhatsApp do Windows aberto por link troca emojis por "�".
+  const ehCelular = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  const linkZap = (tel, msg) => { let d = soDigitos(tel); if (d && d.length <= 11) d = '55' + d; return ehCelular() ? `https://wa.me/${d}?text=${encodeURIComponent(msg)}` : `https://web.whatsapp.com/send?${d ? 'phone=' + d + '&' : ''}text=${encodeURIComponent(msg)}`; };
+  // Abre a conversa e deixa a mensagem copiada (plano B: colar com Ctrl+V)
+  const enviarZap = (tel, msg) => { window.open(linkZap(tel, msg), '_blank'); copiar(msg).then(ok => { if (ok && !ehCelular()) toast('Mensagem também copiada — se precisar, cole com Ctrl+V', 'ok'); }); };
   const iniciais = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
   const normal = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -113,5 +117,5 @@
   const baixar = (nome, conteudo, tipo) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo || 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const copiar = async txt => { try { await navigator.clipboard.writeText(txt); return true; } catch (_) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } };
 
-  SP.ui = { icone, marca, moeda, numero, horas, gramas, lerNum, lerHoras, fmtCampoNum, fmtCampoHoras, esc, uid, data, dataLonga, previsao, hojeISO, soDigitos, telefone, linkZap, iniciais, normal, toast, confirmar, drawer, campo, baixar, copiar };
+  SP.ui = { icone, marca, moeda, numero, horas, gramas, lerNum, lerHoras, fmtCampoNum, fmtCampoHoras, esc, uid, data, dataLonga, previsao, hojeISO, soDigitos, telefone, linkZap, enviarZap, iniciais, normal, toast, confirmar, drawer, campo, baixar, copiar };
 })();
