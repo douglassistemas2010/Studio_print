@@ -3,6 +3,7 @@
   const SP = window.SP; const U = SP.ui, M = SP.motor, store = SP.store;
   const { icone, esc, moeda, horas, gramas } = U;
   const ST = {
+    orcamento: { rot: 'Orçamento', cls: 't-amber' },
     fila: { rot: 'Na fila', cls: 't-blue' }, imprimindo: { rot: 'Imprimindo', cls: 't-violet pulsa' },
     finalizado: { rot: 'Pronto', cls: 't-green' }, entregue: { rot: 'Entregue', cls: 't-gray' }, cancelado: { rot: 'Cancelado', cls: 't-red' }
   };
@@ -12,6 +13,7 @@
   const resumoItens = p => (p.itens || []).map(i => `${i.qtd}× ${i.descricao}`).join(', ');
   const primeiroNome = n => String(n || '').trim().split(/\s+/)[0] || '';
   const ativo = p => p.status === 'fila' || p.status === 'imprimindo';
+  const venda = p => p.status !== 'cancelado' && p.status !== 'orcamento';
   const prazoBadge = (p, prev) => {
     if (!p.prazo) return '';
     if (prev && prev.atrasado) return `<span class="badge t-red">${icone('alerta')}Prazo ${U.data(p.prazo)}</span>`.replace('<svg', '<svg style="width:13px;height:13px"');
@@ -28,7 +30,7 @@
       const fila = e.pedidos.filter(p => p.status === 'fila').sort((a, b) => a.posicao - b.posicao);
       const horasFila = emProd.reduce((s, p) => s + (mapa.get(p.id) ? mapa.get(p.id).restante : 0), 0);
       const mes = agora.toISOString().slice(0, 7);
-      const doMes = e.pedidos.filter(p => p.status !== 'cancelado' && String(p.criado_em || '').slice(0, 7) === mes);
+      const doMes = e.pedidos.filter(p => venda(p) && String(p.criado_em || '').slice(0, 7) === mes);
       const vendido = doMes.reduce((s, p) => s + Number(p.total || 0), 0);
       const comSaldo = e.pedidos.filter(p => ['fila', 'imprimindo', 'finalizado'].includes(p.status) && saldo(p) > 0);
       const receber = comSaldo.reduce((s, p) => s + saldo(p), 0);
@@ -37,7 +39,7 @@
       const hora = agora.getHours(), saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
       // vendas 6 meses
       const meses = []; for (let i = 5; i >= 0; i--) { const d = new Date(agora.getFullYear(), agora.getMonth() - i, 1); meses.push({ k: d.toISOString().slice(0, 7), rot: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), v: 0 }); }
-      e.pedidos.forEach(p => { if (p.status === 'cancelado') return; const m = meses.find(x => x.k === String(p.criado_em || '').slice(0, 7)); if (m) m.v += Number(p.total) || 0; });
+      e.pedidos.forEach(p => { if (!venda(p)) return; const m = meses.find(x => x.k === String(p.criado_em || '').slice(0, 7)); if (m) m.v += Number(p.total) || 0; });
       const maxV = Math.max(1, ...meses.map(m => m.v));
       const semBase = !cfg.custoFilamentoKg;
 
@@ -101,7 +103,7 @@
     render(el, params) {
       if (params.f) { filtro = params.f; }
       const e = store.estado, prev = prever(), mapa = prev.mapa;
-      const cont = { producao: e.pedidos.filter(ativo).length, finalizado: e.pedidos.filter(p => p.status === 'finalizado').length, entregue: e.pedidos.filter(p => p.status === 'entregue').length, todos: e.pedidos.length };
+      const cont = { orcamento: e.pedidos.filter(p => p.status === 'orcamento').length, producao: e.pedidos.filter(ativo).length, finalizado: e.pedidos.filter(p => p.status === 'finalizado').length, entregue: e.pedidos.filter(p => p.status === 'entregue').length, todos: e.pedidos.length };
       const q = U.normal(busca);
       const casa = p => !q || U.normal(`#${p.numero} ${p.numero} ${p.cliente_nome} ${p.telefone} ${resumoItens(p)}`).includes(q);
       let corpo;
@@ -114,19 +116,20 @@
           : `<div class="card">${vazio('impressora', busca ? 'Nada encontrado' : 'Nenhum pedido em produção', busca ? 'Tente outro termo.' : 'Crie um pedido quando o cliente confirmar. Ele entra no fim da fila com o tempo calculado.', busca ? '' : `<button class="btn pri" data-novo>${icone('mais')}Novo pedido</button>`)}</div>`;
       } else {
         const lista = e.pedidos.filter(p => (filtro === 'todos' || p.status === filtro) && casa(p));
-        corpo = `<div class="card">${lista.length ? `<div class="tabela-wrap"><table class="t t-cel"><thead><tr><th>Pedido</th><th>Cliente</th><th data-cel="esconde">Itens</th><th>Status</th><th class="dir">Total</th><th class="dir">Saldo</th></tr></thead><tbody>${lista.map(p => `<tr class="clic" data-ped="${p.id}"><td><b class="num">#${p.numero}</b><div class="faint" style="font-size:12px">${U.data(p.criado_em)}</div></td><td>${esc(p.cliente_nome)}<div class="faint" style="font-size:12px">${esc(U.telefone(p.telefone))}</div></td><td data-cel="esconde" class="muted" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(resumoItens(p))}</td><td>${badge(p.status)}</td><td class="dir num">${moeda(p.total)}</td><td class="dir num ${saldo(p) > 0 && p.status !== 'entregue' && p.status !== 'cancelado' ? '' : 'faint'}">${p.status === 'entregue' ? 'Quitado' : p.status === 'cancelado' ? '—' : moeda(saldo(p))}</td></tr>`).join('')}</tbody></table></div>` : vazio('pedidos', 'Nenhum pedido aqui', busca ? 'Tente outro termo de busca.' : 'Os pedidos aparecem aqui conforme mudam de etapa.')}</div>`;
+        corpo = `<div class="card">${lista.length ? `<div class="tabela-wrap"><table class="t t-cel"><thead><tr><th>Pedido</th><th>Cliente</th><th data-cel="esconde">Itens</th><th>Status</th><th class="dir">Total</th><th class="dir">Saldo</th></tr></thead><tbody>${lista.map(p => `<tr class="clic" data-ped="${p.id}"><td><b class="num">#${p.numero}</b><div class="faint" style="font-size:12px">${U.data(p.criado_em)}</div></td><td>${esc(p.cliente_nome)}<div class="faint" style="font-size:12px">${esc(U.telefone(p.telefone))}</div></td><td data-cel="esconde" class="muted" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(resumoItens(p))}</td><td>${badge(p.status)}</td><td class="dir num">${moeda(p.total)}</td><td class="dir num ${saldo(p) > 0 && venda(p) && p.status !== 'entregue' ? '' : 'faint'}">${p.status === 'entregue' ? 'Quitado' : !venda(p) ? '—' : moeda(saldo(p))}</td></tr>`).join('')}</tbody></table></div>` : vazio('pedidos', 'Nenhum pedido aqui', busca ? 'Tente outro termo de busca.' : filtro === 'orcamento' ? 'Orçamentos salvos aparecem aqui até o cliente aprovar.' : 'Os pedidos aparecem aqui conforme mudam de etapa.', filtro === 'orcamento' && !busca ? `<button class="btn pri" data-novo-orc>${icone('mais')}Novo orçamento</button>` : '')}</div>`;
       }
       el.innerHTML = `
         <div class="cab"><div><h1>Pedidos</h1><p>Fila de produção, prontos e entregues${store.cfg.impressoras > 1 ? ` · ${store.cfg.impressoras} impressoras` : ''}.</p></div>
           <div class="cab-acoes esconde-cel"><button class="btn pri" data-novo>${icone('mais')}<span class="rot">Novo pedido</span></button></div></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
-          <div class="seg" role="tablist">${[['producao', 'Em produção'], ['finalizado', 'Prontos'], ['entregue', 'Entregues'], ['todos', 'Todos']].map(([k, r]) => `<button role="tab" data-f="${k}" class="${filtro === k ? 'on' : ''}">${r}${cont[k] ? `<span class="cont">${cont[k]}</span>` : ''}</button>`).join('')}</div>
+          <div class="seg" role="tablist">${[['producao', 'Em produção'], ['orcamento', 'Orçamentos'], ['finalizado', 'Prontos'], ['entregue', 'Entregues'], ['todos', 'Todos']].map(([k, r]) => `<button role="tab" data-f="${k}" class="${filtro === k ? 'on' : ''}">${r}${cont[k] ? `<span class="cont">${cont[k]}</span>` : ''}</button>`).join('')}</div>
           <div class="entrada busca-lista"><span class="pre">${icone('busca')}</span><input id="buscaPed" type="search" placeholder="Buscar por nº, cliente ou peça" value="${esc(busca)}" style="padding-left:36px"></div>
         </div>
         ${corpo}`;
       el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; SP.app.ir('pedidos'); });
       const bi = el.querySelector('#buscaPed'); bi.oninput = () => { busca = bi.value; const pos = bi.selectionStart; this.render(el, {}); const n = el.querySelector('#buscaPed'); n.focus(); n.setSelectionRange(pos, pos); };
-      el.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => SP.pedidos.editar());
+      el.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => SP.pedidos.editar(null, filtro === 'orcamento' ? { tipo: 'orcamento' } : null));
+      el.querySelectorAll('[data-novo-orc]').forEach(b => b.onclick = () => SP.pedidos.editar(null, { tipo: 'orcamento' }));
       el.querySelectorAll('tr[data-ped]').forEach(x => x.onclick = () => SP.pedidos.editar(store.estado.pedidos.find(p => p.id === x.dataset.ped)));
       ligarJobs(el);
     }
@@ -147,16 +150,36 @@
     l.push('', 'Obrigado pela preferência!'); if (cfg.instagram) l.push(`Instagram: ${cfg.instagram}`);
     return l.join('\n');
   };
+  P.mensagemOrcamento = (p) => {
+    const cfg = store.cfg, emp = store.estado.empresa.nome, itens = p.itens || [];
+    const l = [`*${String(emp).toUpperCase()}*`, 'Impressão 3D • Peças personalizadas', '', `*ORÇAMENTO #${p.numero}*`, `Data: ${U.data(p.criado_em || new Date())}`, `Cliente: ${p.cliente_nome}`, '', itens.length > 1 ? '*PEÇAS ORÇADAS*' : '*PEÇA ORÇADA*'];
+    itens.forEach((i, n) => {
+      if (n) l.push('');
+      if (i.codigo) l.push(`Referência: ${i.codigo}`);
+      l.push(`Peça: ${i.descricao}`, `Quantidade: ${i.qtd} unidade(s)`, `Valor unitário: ${moeda(i.preco_unit)}`);
+      if (itens.length > 1) l.push(`Subtotal: ${moeda(i.total)}`);
+    });
+    l.push('', '*VALORES*');
+    if (Number(p.desconto) > 0) l.push(`Subtotal: ${moeda(p.subtotal)}`, `Desconto: ${moeda(p.desconto)}`);
+    l.push(`*TOTAL: ${moeda(p.total)}*`);
+    if (Number(p.entrada) > 0) l.push(`Entrada para confirmar a fabricação: ${moeda(p.entrada)}`, `Saldo restante: ${moeda(saldo(p))}`, 'A fabricação será confirmada após o pagamento da entrada.');
+    if (p.prazo) l.push('', '*CONDIÇÕES*', `Previsão de entrega: ${U.data(p.prazo)}`);
+    if (p.obs && p.obs.trim()) l.push('', '*OBSERVAÇÕES*', p.obs.trim());
+    l.push('', `Obrigado por escolher a ${emp}!`, 'Para aprovar ou tirar dúvidas, responda esta mensagem.');
+    if (cfg.instagram) { const ig = String(cfg.instagram).replace(/^@/, ''); l.push('', 'Conheça nossa farm de impressão 3D!', `Instagram: @${ig}`, `https://www.instagram.com/${ig}/`); }
+    return l.join('\n');
+  };
   P.mensagemPronto = p => [`Olá, ${primeiroNome(p.cliente_nome)}! Seu pedido *#${p.numero}* na *${store.estado.empresa.nome}* está pronto.`, saldo(p) > 0 ? `Saldo a pagar na retirada: *${moeda(saldo(p))}*.` : 'Já está tudo pago.', '', 'Quando fica melhor para você retirar?'].join('\n');
 
   P.acao = async (acao, p) => {
     if (!p) return; const agora = new Date().toISOString(); let patch = null, msg = '';
+    if (acao === 'aprovar') { patch = { status: 'fila', posicao: maxPos() + 1 }; msg = `Orçamento #${p.numero} aprovado — pedido na fila`; }
     if (acao === 'iniciar') { patch = { status: 'imprimindo', iniciado_em: agora }; msg = `Pedido #${p.numero} imprimindo`; }
     if (acao === 'finalizar') { patch = { status: 'finalizado', finalizado_em: agora }; msg = `Pedido #${p.numero} pronto`; }
     if (acao === 'entregar') { patch = { status: 'entregue', entregue_em: agora }; msg = `Pedido #${p.numero} entregue`; }
     if (acao === 'voltar-fila') { patch = { status: 'fila', iniciado_em: null, posicao: minPos() - 1 }; msg = `Pedido #${p.numero} voltou ao início da fila`; }
     if (acao === 'reabrir') { patch = { status: 'fila', finalizado_em: null, entregue_em: null, cancelado_em: null, posicao: maxPos() + 1 }; msg = `Pedido #${p.numero} reaberto na fila`; }
-    if (acao === 'cancelar') { if (!await U.confirmar({ titulo: `Cancelar pedido #${p.numero}?`, texto: 'Ele sai da fila. Você pode reabrir depois.', ok: 'Cancelar pedido', perigo: true, cancelar: 'Voltar' })) return false; patch = { status: 'cancelado', cancelado_em: agora }; msg = `Pedido #${p.numero} cancelado`; }
+    if (acao === 'cancelar') { if (!await U.confirmar({ titulo: `Cancelar ${p.status === 'orcamento' ? 'orçamento' : 'pedido'} #${p.numero}?`, texto: p.status === 'orcamento' ? 'Fica no histórico como cancelado.' : 'Ele sai da fila. Você pode reabrir depois.', ok: 'Cancelar', perigo: true, cancelar: 'Voltar' })) return false; patch = { status: 'cancelado', cancelado_em: agora }; msg = `Pedido #${p.numero} cancelado`; }
     if (!patch) return;
     try { await store.salvar('pedidos', Object.assign({}, p, patch)); U.toast(msg); return true; } catch (e) { U.toast('Não salvou: ' + e.message, 'erro'); }
   };
@@ -181,6 +204,14 @@
     if (!it.manual) it.preco_unit = sug;
     it.total = M.r2((Number(it.preco_unit) || 0) * (Number(it.qtd) || 0));
   }
+  // Formação de preço (mesmo motor da calculadora): custo, bruto, lucro, margem e markup reais do item
+  const pct = v => U.numero(v, Math.abs(v) < 100 && v % 1 ? 1 : 0) + '%';
+  P.financeiro = it => {
+    if (it.origem !== 'calculo') return null;
+    const c = M.calcular(it.base || {}, it.qtd, store.cfg), bruto = M.r2(Number(it.total) || 0), lucro = M.r2(bruto - c.custo);
+    return { custo: c.custo, bruto, lucro, margem: bruto ? lucro / bruto * 100 : 0, markup: c.custo ? lucro / c.custo * 100 : 0 };
+  };
+  const linhaFin = f => `<span class="fin">Custo <b>${moeda(f.custo)}</b></span><span class="fin">Bruto <b>${moeda(f.bruto)}</b></span><span class="fin ${f.lucro < 0 ? 'neg' : ''}">Lucro <b>${moeda(f.lucro)}</b></span><span class="fin">Margem <b>${pct(f.margem)}</b></span><span class="fin">Markup <b>${pct(f.markup)}</b></span>`;
   P.itemDoCatalogo = (c, qtd) => { const it = novoItem(); Object.assign(it, { catalogo_id: c.id, codigo: c.codigo, descricao: c.descricao, qtd: qtd || 1, valor_ref: c.valor, base: { peso_g: c.peso_g, horas: c.horas, mesa_qtd: c.mesa_qtd, mesa_peso_g: c.mesa_peso_g, mesa_horas: c.mesa_horas, extras: c.extras } }); recalcular(it); return it; };
   P.itemAvulso = (dados) => { const it = novoItem(); Object.assign(it, dados); recalcular(it); return it; };
   // cliente: cria se não existir, atualiza telefone
@@ -193,32 +224,22 @@
     return { cli, tel };
   }
   const limparItem = i => ({ id: i.id, catalogo_id: i.catalogo_id, codigo: i.codigo, descricao: i.descricao.trim(), qtd: i.qtd, base: i.base, valor_ref: i.valor_ref, preco_unit: M.r2(i.preco_unit), sugerido: i.sugerido, manual: !!i.manual, gramas: M.r2(i.gramas), horas: i.horas, mesas: i.mesas, lote: !!i.lote, total: i.total, origem: i.origem });
-  // Pedido direto (sem abrir o editor): entra no fim da fila, sem desconto/entrada/prazo.
-  P.registrar = async ({ cliente_id, cliente_nome, telefone, itens }) => {
-    const nome = String(cliente_nome || '').trim();
-    const { cli, tel } = await garantirCliente(nome, cliente_id, telefone);
-    const limpo = itens.map(limparItem);
-    const sub = M.r2(limpo.reduce((s, i) => s + (Number(i.total) || 0), 0));
-    const hs = limpo.reduce((s, i) => s + (Number(i.horas) || 0), 0);
-    return store.salvar('pedidos', {
-      status: 'fila', posicao: maxPos() + 1, cliente_id: cli.id, cliente_nome: nome, telefone: tel || U.soDigitos(cli.telefone), itens: limpo,
-      subtotal: sub, desconto: 0, total: sub, entrada: 0, horas: Math.round(hs * 10000) / 10000, mesas: limpo.reduce((s, i) => s + (Number(i.mesas) || 0), 0), prazo: null, obs: ''
-    });
-  };
-
   P.editar = (pedido, pre) => {
     const novo = !pedido; const cfg = store.cfg;
+    let tipo = novo ? ((pre && pre.tipo) || 'pedido') : (pedido.status === 'orcamento' ? 'orcamento' : 'pedido');
+    const orc = !novo && pedido.status === 'orcamento';
     const st = novo ? { cliente_id: null, cliente_nome: '', telefone: '', itens: [], desconto: 0, entrada: 0, prazo: '', obs: '', horasManual: null } : JSON.parse(JSON.stringify(pedido));
     if (!novo) { st.horasManual = Math.abs((st.itens || []).reduce((s, i) => s + Number(i.horas || 0), 0) - Number(st.horas || 0)) > 0.001 ? Number(st.horas) : null; (st.itens || []).forEach(i => { i.base = i.base || {}; }); }
     if (pre && pre.itens) st.itens = pre.itens;
-    if (pre && pre.cliente) { st.cliente_id = pre.cliente.id; st.cliente_nome = pre.cliente.nome; st.telefone = pre.cliente.telefone || ''; }
+    if (pre && pre.cliente) { st.cliente_id = pre.cliente.id || null; st.cliente_nome = pre.cliente.nome || ''; st.telefone = pre.cliente.telefone || ''; }
     if (!st.itens.length) st.itens.push(novoItem());
     const travado = !novo && (st.status === 'entregue' || st.status === 'cancelado');
-    const tit = novo ? 'Novo pedido' : `Pedido #${pedido.numero}`;
-    const sub = novo ? 'Entra no fim da fila de produção' : `${badge(pedido.status)} <span style="margin-left:6px">Criado em ${U.dataLonga(pedido.criado_em)}</span>`;
+    const tit = novo ? (tipo === 'orcamento' ? 'Novo orçamento' : 'Novo pedido') : `${orc ? 'Orçamento' : 'Pedido'} #${pedido.numero}`;
+    const sub = novo ? (tipo === 'orcamento' ? 'Fica salvo com o cliente; entra na fila quando aprovar' : 'Entra no fim da fila de produção') : `${badge(pedido.status)} <span style="margin-left:6px">Criado em ${U.dataLonga(pedido.criado_em)}</span>`;
     const corpo = `
       ${travado ? `<div class="aviso t-gray" style="margin-bottom:16px">${icone('alerta')}<span>Pedido ${ST[st.status].rot.toLowerCase()}. Para alterar, reabra o pedido.</span></div>` : ''}
       <div class="campos">
+        ${novo ? `<div class="seg seg-tipo" role="tablist" aria-label="Tipo">${[['orcamento', 'zap', 'Orçamento'], ['pedido', 'pedidos', 'Pedido']].map(([k, ic, r]) => `<button type="button" role="tab" data-tipo="${k}" class="${tipo === k ? 'on' : ''}">${icone(ic)}${r}</button>`).join('')}</div>` : ''}
         <div class="c2"><div class="campo"><label for="pCliente">Cliente</label><div class="entrada"><input id="pCliente" value="${esc(st.cliente_nome)}" placeholder="Nome do cliente" autocomplete="off"><div class="sugestoes hidden" id="pCliSug"></div></div></div>
           ${U.campo({ id: 'pTel', rotulo: 'WhatsApp', valor: U.telefone(st.telefone), modo: 'tel', ph: '(44) 99999-9999' })}</div>
         <div>
@@ -238,15 +259,18 @@
         <div class="resumo" id="pResumo"></div>
       </div>`;
     const botoesStatus = novo ? '' : ({
+      orcamento: `<button class="btn" data-st="aprovar">${icone('check')}Aprovar → fila</button>`,
       fila: `<button class="btn" data-st="iniciar">${icone('play')}Iniciar impressão</button>`,
       imprimindo: `<button class="btn" data-st="voltar-fila">${icone('voltar')}Voltar p/ fila</button><button class="btn" data-st="finalizar">${icone('check')}Finalizar</button>`,
       finalizado: `<button class="btn zap" data-zap="pronto">${icone('zap')}Avisar pronto</button><button class="btn" data-st="entregar">${icone('entrega')}Entregar</button>`,
       entregue: `<button class="btn" data-st="reabrir">${icone('voltar')}Reabrir</button>`,
       cancelado: `<button class="btn" data-st="reabrir">${icone('voltar')}Reabrir</button>`
     })[pedido.status];
+    function rotZap() { return tipo === 'orcamento' ? (novo ? 'Salvar e enviar orçamento' : 'Enviar orçamento') : (novo ? 'Salvar e confirmar' : 'Enviar confirmação'); }
+    function rotSalvar() { return novo && tipo === 'orcamento' ? 'Salvar orçamento' : 'Salvar'; }
     const rodape = `${!novo && !travado ? `<button class="btn fantasma perigo esq" data-st="cancelar">${icone('x')}Cancelar pedido</button>` : !novo ? `<button class="btn fantasma perigo esq" id="pExcluir">${icone('lixo')}Excluir</button>` : ''}
       ${botoesStatus || ''}
-      ${travado ? '' : `<button class="btn zap" id="pSalvarZap">${icone('zap')}${novo ? 'Salvar e confirmar' : 'Enviar confirmação'}</button><button class="btn pri" id="pSalvar">${icone('check')}Salvar</button>`}`;
+      ${travado ? '' : `<button class="btn zap" id="pSalvarZap">${icone('zap')}<span data-rot-zap>${rotZap()}</span></button><button class="btn pri" id="pSalvar">${icone('check')}<span data-rot-salvar>${rotSalvar()}</span></button>`}`;
     const d = U.drawer({ titulo: tit, sub, corpo, rodape, largo: true });
     const $ = s => d.el.querySelector(s);
     if (travado) d.el.querySelectorAll('.drawer-corpo input, .drawer-corpo textarea, .drawer-corpo button').forEach(x => x.disabled = true);
@@ -254,7 +278,8 @@
     // ----- itens
     function htmlItem(it, idx) {
       const b = it.base || {};
-      const avulsoAberto = it._medidas || (!it.catalogo_id && it.descricao && !(Number(b.peso_g) > 0));
+      const avulsoAberto = it._medidas !== undefined ? it._medidas : (!it.catalogo_id && Number(b.peso_g) > 0);
+      const mesaAberta = it._mesa || Number(b.mesa_qtd) > 0;
       return `<div class="item" data-it="${it.id}">
         <div class="item-top">
           <div class="campo"><label class="sr" for="iDesc${idx}">Peça</label><div class="entrada"><input id="iDesc${idx}" data-f="desc" value="${esc(it.descricao)}" placeholder="Buscar no catálogo ou digitar peça avulsa" autocomplete="off"><div class="sugestoes hidden"></div></div></div>
@@ -264,9 +289,10 @@
         </div>
         <div class="item-info" data-info></div>
         <div class="item-avulso ${avulsoAberto ? '' : 'hidden'}" data-medidas>
-          <div class="bloco"><div class="bloco-tit">${icone('camadas')}Medidas do fatiador</div><p>Uma unidade e, se tiver, a mesa cheia. Com a mesa cheia o preço por unidade cai automaticamente.</p>
-            <div class="c3">${U.campo({ id: `iG${idx}`, rotulo: 'Peso 1 un', suf: 'g', valor: U.fmtCampoNum(b.peso_g), attrs: 'data-b="peso_g"' })}${U.campo({ id: `iH${idx}`, rotulo: 'Tempo 1 un', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.horas), ph: '0:30', attrs: 'data-b="horas"' })}${U.campo({ id: `iN${idx}`, rotulo: 'Peças/mesa', suf: 'un', modo: 'numeric', valor: b.mesa_qtd || '', attrs: 'data-b="mesa_qtd"' })}</div>
-            <div class="c2" style="margin-top:10px">${U.campo({ id: `iMG${idx}`, rotulo: 'Peso mesa cheia', suf: 'g', valor: U.fmtCampoNum(b.mesa_peso_g), attrs: 'data-b="mesa_peso_g"' })}${U.campo({ id: `iMH${idx}`, rotulo: 'Tempo mesa cheia', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.mesa_horas), ph: '6:00', attrs: 'data-b="mesa_horas"' })}</div>
+          <div class="sim">
+            <div class="c2">${U.campo({ id: `iG${idx}`, rotulo: 'Peso (1 un)', suf: 'g', valor: U.fmtCampoNum(b.peso_g), ph: '125,5', attrs: 'data-b="peso_g"' })}${U.campo({ id: `iH${idx}`, rotulo: 'Tempo (1 un)', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.horas), ph: '1:30', attrs: 'data-b="horas"' })}</div>
+            <span class="dica">Do fatiador. A quantidade é a da linha acima. <a href="#" data-tg-mesa>${mesaAberta ? 'ocultar mesa cheia' : '+ mesa cheia (lote mais barato)'}</a></span>
+            <div class="c3 ${mesaAberta ? '' : 'hidden'}" data-mesa style="margin-top:10px">${U.campo({ id: `iN${idx}`, rotulo: 'Peças/mesa', suf: 'un', modo: 'numeric', valor: b.mesa_qtd || '', attrs: 'data-b="mesa_qtd"' })}${U.campo({ id: `iMG${idx}`, rotulo: 'Peso total', suf: 'g', valor: U.fmtCampoNum(b.mesa_peso_g), attrs: 'data-b="mesa_peso_g"' })}${U.campo({ id: `iMH${idx}`, rotulo: 'Tempo total', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.mesa_horas), ph: '6:00', attrs: 'data-b="mesa_horas"' })}</div>
           </div>
         </div>
       </div>`;
@@ -281,7 +307,11 @@
       } else if (it.origem === 'referencia') partes.push(`<span>Preço de lista: ${moeda(it.valor_ref)}/un</span><span class="faint">sem tempo cadastrado</span>`);
       if (it.manual && Math.abs(it.preco_unit - it.sugerido) > 0.004) partes.push(`<span class="badge sem t-amber" style="height:20px">preço ajustado</span><a href="#" data-auto>usar ${moeda(it.sugerido)}</a>`);
       partes.push(`<b class="num" style="margin-left:auto;color:var(--text)">${moeda(it.total)}</b>`);
-      partes.push(`<a href="#" data-tg-medidas>${d.el.querySelector(`[data-it="${it.id}"] [data-medidas]:not(.hidden)`) ? 'ocultar medidas' : 'medidas'}</a>`);
+      const f = P.financeiro(it); if (f) partes.push(`<span class="item-fin" title="Só para você — não vai na mensagem">${linhaFin(f)}</span>`);
+      const aberto = d.el.querySelector(`[data-it="${it.id}"] [data-medidas]:not(.hidden)`);
+      if (aberto) partes.push(`<a href="#" data-tg-medidas>ocultar simulação</a>`);
+      else if (!it.catalogo_id) partes.push(`<button type="button" class="btn peq sim-btn" data-tg-medidas>${icone('calc')}Simular preço</button>`);
+      else partes.push(`<a href="#" data-tg-medidas>medidas</a>`);
       return partes.join('');
     }
     function renderItens() {
@@ -312,7 +342,8 @@
       box.querySelector('[data-rm]').onclick = () => { st.itens = st.itens.filter(x => x !== it); if (!st.itens.length) st.itens.push(novoItem()); renderItens(); };
       box.addEventListener('click', e => {
         if (e.target.closest('[data-auto]')) { e.preventDefault(); it.manual = false; recalcular(it); iP.value = it.preco_unit ? U.fmtCampoNum(it.preco_unit) : ''; atualizar(it); }
-        if (e.target.closest('[data-tg-medidas]')) { e.preventDefault(); const m = box.querySelector('[data-medidas]'); m.classList.toggle('hidden'); it._medidas = !m.classList.contains('hidden'); atualizar(it); }
+        if (e.target.closest('[data-tg-mesa]')) { e.preventDefault(); const m = box.querySelector('[data-mesa]'); m.classList.toggle('hidden'); it._mesa = !m.classList.contains('hidden'); e.target.closest('[data-tg-mesa]').textContent = it._mesa ? 'ocultar mesa cheia' : '+ mesa cheia (lote mais barato)'; }
+        if (e.target.closest('[data-tg-medidas]')) { e.preventDefault(); const m = box.querySelector('[data-medidas]'); m.classList.toggle('hidden'); it._medidas = !m.classList.contains('hidden'); atualizar(it); if (it._medidas) { const g = box.querySelector('[data-b="peso_g"]'); if (g && !g.value) g.focus(); } }
       });
     }
     function totais() {
@@ -330,13 +361,15 @@
       });
       const t = totais();
       const iH = $('#pHoras'); if (document.activeElement !== iH) iH.value = t.horas ? U.fmtCampoHoras(t.horas) : '';
-      $('#pResumo').innerHTML = `<div><span class="muted">Subtotal</span><span class="num">${moeda(t.sub)}</span></div>${t.desc ? `<div><span class="muted">Desconto</span><span class="num">− ${moeda(t.desc)}</span></div>` : ''}<div class="total"><span>Total</span><span class="num">${moeda(t.total)}</span></div>${Number(st.entrada) > 0 ? `<div><span class="muted">Entrada</span><span class="num">${moeda(st.entrada)}</span></div><div><b>Saldo a receber</b><b class="num">${moeda(Math.max(0, t.total - st.entrada))}</b></div>` : ''}`;
+      const fins = st.itens.filter(i => i.descricao.trim() || i.total).map(P.financeiro);
+      const finPed = fins.length && fins.every(Boolean) ? (() => { const custo = M.r2(fins.reduce((a, f) => a + f.custo, 0)), lucro = M.r2(t.total - custo); return { custo, bruto: t.total, lucro, margem: t.total ? lucro / t.total * 100 : 0, markup: custo ? lucro / custo * 100 : 0 }; })() : null;
+      $('#pResumo').innerHTML = (finPed ? `<div class="resumo-fin">${linhaFin(finPed)}</div>` : '') + `<div><span class="muted">Subtotal</span><span class="num">${moeda(t.sub)}</span></div>${t.desc ? `<div><span class="muted">Desconto</span><span class="num">− ${moeda(t.desc)}</span></div>` : ''}<div class="total"><span>Total</span><span class="num">${moeda(t.total)}</span></div>${Number(st.entrada) > 0 ? `<div><span class="muted">Entrada</span><span class="num">${moeda(st.entrada)}</span></div><div><b>Saldo a receber</b><b class="num">${moeda(Math.max(0, t.total - st.entrada))}</b></div>` : ''}`;
       // previsão: simula o pedido na fila
-      const sim = store.estado.pedidos.filter(p => p.id !== (pedido && pedido.id)).concat([{ id: '__sim', status: novo ? 'fila' : st.status, horas: t.horas, posicao: novo ? maxPos() + 1 : st.posicao, iniciado_em: st.iniciado_em, prazo: st.prazo }]);
+      const sim = store.estado.pedidos.filter(p => p.id !== (pedido && pedido.id)).concat([{ id: '__sim', status: novo || orc ? 'fila' : st.status, horas: t.horas, posicao: novo || orc ? maxPos() + 1 : st.posicao, iniciado_em: st.iniciado_em, prazo: st.prazo }]);
       const pv = M.preverFila(sim, store.cfg).mapa.get('__sim');
       const pp = $('#pPrev');
-      if (pv && t.horas > 0) { pp.className = 'aviso ' + (pv.atrasado ? 't-red' : 't-blue'); pp.innerHTML = `${icone(pv.atrasado ? 'alerta' : 'calendario')}<span>Pronto ${U.previsao(pv.fim)}${pv.atrasado ? ' — depois do prazo' : ''}</span>`; }
-      else { pp.className = 'aviso t-gray'; pp.innerHTML = `${icone('relogio')}<span>${novo || ativo(st) ? 'Informe o tempo para prever' : ST[st.status].rot}</span>`; }
+      if (pv && t.horas > 0 && (novo || orc || ativo(st))) { pp.className = 'aviso ' + (pv.atrasado ? 't-red' : 't-blue'); pp.innerHTML = `${icone(pv.atrasado ? 'alerta' : 'calendario')}<span>${novo && tipo === 'orcamento' || orc ? 'Se aprovar agora: pronto ' : 'Pronto '}${U.previsao(pv.fim)}${pv.atrasado ? ' — depois do prazo' : ''}</span>`; }
+      else { pp.className = 'aviso t-gray'; pp.innerHTML = `${icone('relogio')}<span>${novo || orc || ativo(st) ? 'Informe o tempo para prever' : ST[st.status].rot}</span>`; }
     }
     $('#pAddItem').onclick = () => { st.itens.push(novoItem()); renderItens(); const ins = d.el.querySelectorAll('[data-f="desc"]'); ins[ins.length - 1].focus(); };
     $('#pDesc').oninput = e => { const v = U.lerNum(e.target.value); st.desconto = v > 0 ? v : 0; atualizar(); };
@@ -366,16 +399,22 @@
       try {
         const { cli, tel } = await garantirCliente(nome, st.cliente_id, st.telefone);
         const limpo = itens.map(limparItem);
-        const row = Object.assign({}, novo ? { status: 'fila', posicao: maxPos() + 1 } : pedido, {
+        const row = Object.assign({}, novo ? (tipo === 'orcamento' ? { status: 'orcamento', posicao: 0 } : { status: 'fila', posicao: maxPos() + 1 }) : pedido, {
           cliente_id: cli.id, cliente_nome: nome, telefone: tel, itens: limpo, subtotal: t.sub, desconto: t.desc, total: t.total,
           entrada: M.r2(st.entrada || 0), horas: Math.round(t.horas * 10000) / 10000, mesas: t.mesas, prazo: st.prazo || null, obs: st.obs || ''
         });
         const salvo = await store.salvar('pedidos', row);
-        U.toast(novo ? `Pedido #${salvo.numero} criado e colocado na fila` : `Pedido #${salvo.numero} salvo`);
+        const ehOrc = salvo.status === 'orcamento';
+        U.toast(ehOrc ? `Orçamento #${salvo.numero} salvo` : novo ? `Pedido #${salvo.numero} criado e colocado na fila` : `Pedido #${salvo.numero} salvo`);
         d.fechar();
-        if (enviar) window.open(U.linkZap(salvo.telefone, P.mensagemConfirmacao(salvo)), '_blank');
+        if (enviar) window.open(U.linkZap(salvo.telefone, ehOrc ? P.mensagemOrcamento(salvo) : P.mensagemConfirmacao(salvo)), '_blank');
       } catch (e) { btns.forEach(b => b.disabled = false); U.toast('Não salvou: ' + e.message, 'erro'); }
     }
+    d.el.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
+      tipo = b.dataset.tipo; d.el.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('on', x === b));
+      const h = d.el.querySelector('.drawer-cab h2, .drawer-cab h3, .drawer-titulo'); if (h) h.textContent = tipo === 'orcamento' ? 'Novo orçamento' : 'Novo pedido';
+      $('[data-rot-zap]').textContent = rotZap(); $('[data-rot-salvar]').textContent = rotSalvar(); atualizar();
+    });
     if ($('#pSalvar')) $('#pSalvar').onclick = () => salvar(false);
     if ($('#pSalvarZap')) $('#pSalvarZap').onclick = () => salvar(true);
     d.el.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const ok = await P.acao(b.dataset.st, store.estado.pedidos.find(p => p.id === pedido.id)); if (ok) d.fechar(); });
@@ -389,7 +428,7 @@
     titulo: 'Clientes',
     render(el) {
       const e = store.estado, q = U.normal(buscaCli);
-      const stats = new Map(); e.pedidos.forEach(p => { if (p.status === 'cancelado' || !p.cliente_id) return; const s = stats.get(p.cliente_id) || { n: 0, total: 0, ultimo: '' }; s.n++; s.total += Number(p.total) || 0; if (String(p.criado_em) > s.ultimo) s.ultimo = p.criado_em; stats.set(p.cliente_id, s); });
+      const stats = new Map(); e.pedidos.forEach(p => { if (!venda(p) || !p.cliente_id) return; const s = stats.get(p.cliente_id) || { n: 0, total: 0, ultimo: '' }; s.n++; s.total += Number(p.total) || 0; if (String(p.criado_em) > s.ultimo) s.ultimo = p.criado_em; stats.set(p.cliente_id, s); });
       const lista = e.clientes.filter(c => !q || U.normal(`${c.nome} ${c.telefone}`).includes(q));
       el.innerHTML = `
         <div class="cab"><div><h1>Clientes</h1><p>${e.clientes.length} cliente${e.clientes.length === 1 ? '' : 's'}. São criados automaticamente nos pedidos.</p></div>

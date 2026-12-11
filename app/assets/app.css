@@ -326,15 +326,20 @@ tr.destaque td { background: var(--accent-soft); }
   .t-cel td.acoes, .t-cel td.dir { text-align: right; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-/* Calculadora: ajustes recolhidos + envio ao cliente */
+/* Calculadora: ajustes recolhidos */
 .k-ajustes { justify-content: flex-start; width: 100%; min-width: 0; height: auto; min-height: 40px; padding-top: 8px; padding-bottom: 8px; white-space: normal; text-align: left; border: 1px dashed var(--border-strong); background: var(--surface-2); color: var(--text-2); }
 .k-ajustes .k-seta { margin-left: auto; font-size: 12px; color: var(--muted); }
-.k-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.k-botoes .btn { justify-content: center; min-width: 0; white-space: normal; height: 44px; font-size: 14.5px; }
-.k-links { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; }
-.k-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); text-decoration: none; }
-.k-links a:hover { color: var(--accent-text); }
-.k-links .i { width: 15px; height: 15px; }
-.k-feito { align-items: center; flex-wrap: wrap; }
-.k-feito-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
-@media (max-width: 560px) { .k-simples { grid-template-columns: 1fr 1fr; } .k-simples > .campo:last-child { grid-column: 1 / -1; } }
+.k-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) { .k-simples { grid-template-columns: 1fr 1fr; } .k-simples > .campo:last-child { grid-column: 1 / -1; } .k-botoes .btn { flex: 1 1 auto; justify-content: center; } }
+/* Pedido: orçamento x pedido, simular preço, formação de preço */
+.seg-tipo { align-self: flex-start; }
+.seg-tipo .i { width: 15px; height: 15px; }
+.seg-tipo button.on[data-tipo="orcamento"] { color: #1a9149; }
+.sim { padding: 12px; border-radius: var(--radius); background: var(--surface-2); }
+.sim .dica { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.sim .dica a { margin-left: 4px; }
+.item-info .sim-btn { height: 28px; font-size: 12.5px; }
+.item-info .item-fin, .resumo-fin { flex-basis: 100%; display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.item-fin .fin b, .resumo-fin .fin b { color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.item-fin .fin.neg b, .resumo-fin .fin.neg b { color: #d92d20; }
+.resumo .resumo-fin { display: flex; justify-content: flex-start; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px dashed var(--border); }
