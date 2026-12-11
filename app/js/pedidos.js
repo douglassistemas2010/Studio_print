@@ -137,45 +137,58 @@
 
   /* ================= AÇÕES DE PEDIDO ================= */
   const P = SP.pedidos = {};
-  P.mensagemConfirmacao = (p) => {
-    const cfg = store.cfg, emp = store.estado.empresa.nome, pv = prever().mapa.get(p.id);
-    const l = [`Olá, ${primeiroNome(p.cliente_nome)}! Seu pedido na *${emp}* está confirmado.`, '', `*Pedido #${p.numero}*`];
-    (p.itens || []).forEach(i => l.push(`• ${i.qtd}× ${i.descricao} — ${moeda(i.total)}`));
-    l.push('');
-    if (Number(p.desconto) > 0) l.push(`Desconto: ${moeda(p.desconto)}`);
-    l.push(`*Total: ${moeda(p.total)}*`);
-    if (Number(p.entrada) > 0) l.push(`Entrada: ${moeda(p.entrada)} · Saldo: ${moeda(saldo(p))}`);
-    if (p.prazo) l.push(`Entrega combinada: ${U.dataLonga(p.prazo)}`);
-    else if (pv) l.push(`Previsão de ficar pronto: ${U.previsao(pv.fim)}`);
-    l.push('', 'Obrigado pela preferência!'); if (cfg.instagram) l.push(`Instagram: ${cfg.instagram}`);
+  // Cabeçalho, itens e rodapé comuns às mensagens de WhatsApp (mesmo estilo do orçamento)
+  const unid = q => `${q} unidade${Number(q) === 1 ? '' : 's'}`;
+  const cabecalho = () => [`*${String(store.estado.empresa.nome).toUpperCase()}* 🖨️`, '_Impressão 3D • Peças personalizadas_', ''];
+  const blocoItens = (itens, l) => {
+    if (itens.length === 1) { const i = itens[0]; l.push(`📦 *${i.descricao}*`, i.qtd > 1 ? `${unid(i.qtd)} × ${moeda(i.preco_unit)}` : unid(i.qtd)); }
+    else { l.push('📦 *Peças*'); itens.forEach(i => l.push(`- ${i.qtd}× ${i.descricao} — ${moeda(i.total)}`)); }
+  };
+  const diaSemana = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+  const rodape = (l, nome) => {
+    const cfg = store.cfg;
+    l.push('', `Obrigado pela confiança${nome ? ', ' + nome : ''}! 💚`);
+    if (cfg.orcFrase && cfg.orcFrase.trim()) l.push(`_${cfg.orcFrase.trim()}_`);
+    if (cfg.instagram) { const ig = String(cfg.instagram).trim().replace(/^@/, ''); l.push('', `📸 @${ig} · instagram.com/${ig}`); }
     return l.join('\n');
   };
+  P.mensagemConfirmacao = (p) => {
+    const pv = prever().mapa.get(p.id), nome = primeiroNome(p.cliente_nome);
+    const l = cabecalho().concat([`✅ *Pedido #${p.numero} confirmado!*`, `Olá${nome ? ', ' + nome : ''}! Seu pedido já está na nossa fila de produção.`, '']);
+    blocoItens(p.itens || [], l); l.push('');
+    if (Number(p.desconto) > 0) l.push(`Subtotal ${moeda(p.subtotal)} · Desconto − ${moeda(p.desconto)}`);
+    l.push(`💰 *Total: ${moeda(p.total)}*`);
+    if (Number(p.entrada) > 0) l.push(`Entrada recebida: ${moeda(p.entrada)} · saldo de ${moeda(saldo(p))} na entrega`);
+    if (p.prazo) l.push('', `📅 Entrega até *${U.data(p.prazo)} (${diaSemana(p.prazo)})*`);
+    else if (pv) l.push('', `📅 Previsão de ficar pronto: *${U.previsao(pv.fim)}*`);
+    l.push('', '> Avisamos assim que ficar pronto 😊');
+    return rodape(l, nome);
+  };
   P.mensagemOrcamento = (p) => {
-    const cfg = store.cfg, emp = store.estado.empresa.nome, itens = p.itens || [], nome = primeiroNome(p.cliente_nome);
-    const un = q => `${q} unidade${Number(q) === 1 ? '' : 's'}`;
-    const l = [`*${String(emp).toUpperCase()}* 🖨️`, '_Impressão 3D • Peças personalizadas_', '', `*Orçamento #${p.numero}* · ${U.dataLonga(p.criado_em || new Date())}`, `Olá${nome ? ', ' + nome : ''}! Segue seu orçamento:`, ''];
-    if (itens.length === 1) {
-      const i = itens[0];
-      l.push(`📦 *${i.descricao}*`, i.qtd > 1 ? `${un(i.qtd)} × ${moeda(i.preco_unit)}` : un(i.qtd));
-    } else {
-      l.push('📦 *Peças*'); itens.forEach(i => l.push(`- ${i.qtd}× ${i.descricao} — ${moeda(i.total)}`));
-    }
-    l.push('');
+    const cfg = store.cfg, nome = primeiroNome(p.cliente_nome);
+    const l = cabecalho().concat([`*Orçamento #${p.numero}* · ${U.dataLonga(p.criado_em || new Date())}`, `Olá${nome ? ', ' + nome : ''}! Segue seu orçamento:`, '']);
+    blocoItens(p.itens || [], l); l.push('');
     if (Number(p.desconto) > 0) l.push(`Subtotal ${moeda(p.subtotal)} · Desconto − ${moeda(p.desconto)}`);
     l.push(`💰 *Total: ${moeda(p.total)}*`);
     if (Number(p.entrada) > 0) l.push(`Entrada de ${moeda(p.entrada)} para iniciar · saldo de ${moeda(saldo(p))} na entrega`);
     if (cfg.orcPagamento) l.push(`Pagamento: ${cfg.orcPagamento}`);
     const cond = [];
-    if (p.prazo) { const d = new Date(p.prazo + 'T12:00:00'); cond.push(`📅 Entrega até *${U.data(p.prazo)} (${d.toLocaleDateString('pt-BR', { weekday: 'long' })})*`); }
+    if (p.prazo) cond.push(`📅 Entrega até *${U.data(p.prazo)} (${diaSemana(p.prazo)})*`);
     if (Number(cfg.orcValidade) > 0) cond.push(`⏳ Orçamento válido por ${cfg.orcValidade} dia${Number(cfg.orcValidade) === 1 ? '' : 's'}`);
     if (cond.length) l.push('', ...cond);
     if (p.obs && p.obs.trim()) l.push('', `📝 ${p.obs.trim()}`);
-    l.push('', '> Para confirmar, responda *SIM* 😊', '', `Obrigado pela confiança${nome ? ', ' + nome : ''}! 💚`);
-    if (cfg.orcFrase && cfg.orcFrase.trim()) l.push(`_${cfg.orcFrase.trim()}_`);
-    if (cfg.instagram) { const ig = String(cfg.instagram).trim().replace(/^@/, ''); l.push('', `📸 @${ig} · instagram.com/${ig}`); }
-    return l.join('\n');
+    l.push('', '> Para confirmar, responda *SIM* 😊');
+    return rodape(l, nome);
   };
-  P.mensagemPronto = p => [`Olá, ${primeiroNome(p.cliente_nome)}! Seu pedido *#${p.numero}* na *${store.estado.empresa.nome}* está pronto.`, saldo(p) > 0 ? `Saldo a pagar na retirada: *${moeda(saldo(p))}*.` : 'Já está tudo pago.', '', 'Quando fica melhor para você retirar?'].join('\n');
+  P.mensagemPronto = p => {
+    const nome = primeiroNome(p.cliente_nome);
+    const l = cabecalho().concat([`🎉 *Pedido #${p.numero} pronto!*`, `Olá${nome ? ', ' + nome : ''}! Sua encomenda acabou de sair da impressora.`, '']);
+    blocoItens(p.itens || [], l); l.push('');
+    l.push(saldo(p) > 0 ? `💰 Saldo a pagar na retirada: *${moeda(saldo(p))}*` : '💰 Já está tudo pago ✔️');
+    if (store.cfg.orcPagamento && saldo(p) > 0) l.push(`Pagamento: ${store.cfg.orcPagamento}`);
+    l.push('', '> Quando fica melhor para você retirar? 😊');
+    return rodape(l, nome);
+  };
 
   P.acao = async (acao, p) => {
     if (!p) return; const agora = new Date().toISOString(); let patch = null, msg = '';
