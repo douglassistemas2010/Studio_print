@@ -183,6 +183,28 @@
   }
   P.itemDoCatalogo = (c, qtd) => { const it = novoItem(); Object.assign(it, { catalogo_id: c.id, codigo: c.codigo, descricao: c.descricao, qtd: qtd || 1, valor_ref: c.valor, base: { peso_g: c.peso_g, horas: c.horas, mesa_qtd: c.mesa_qtd, mesa_peso_g: c.mesa_peso_g, mesa_horas: c.mesa_horas, extras: c.extras } }); recalcular(it); return it; };
   P.itemAvulso = (dados) => { const it = novoItem(); Object.assign(it, dados); recalcular(it); return it; };
+  // cliente: cria se não existir, atualiza telefone
+  async function garantirCliente(nome, id, telefone) {
+    let cli = id ? store.estado.clientes.find(c => c.id === id) : null;
+    if (!cli) cli = store.estado.clientes.find(c => U.normal(c.nome) === U.normal(nome));
+    const tel = U.soDigitos(telefone);
+    if (!cli) cli = await store.salvar('clientes', { nome, telefone: tel });
+    else if (tel && U.soDigitos(cli.telefone) !== tel) cli = await store.salvar('clientes', Object.assign({}, cli, { telefone: tel }));
+    return { cli, tel };
+  }
+  const limparItem = i => ({ id: i.id, catalogo_id: i.catalogo_id, codigo: i.codigo, descricao: i.descricao.trim(), qtd: i.qtd, base: i.base, valor_ref: i.valor_ref, preco_unit: M.r2(i.preco_unit), sugerido: i.sugerido, manual: !!i.manual, gramas: M.r2(i.gramas), horas: i.horas, mesas: i.mesas, lote: !!i.lote, total: i.total, origem: i.origem });
+  // Pedido direto (sem abrir o editor): entra no fim da fila, sem desconto/entrada/prazo.
+  P.registrar = async ({ cliente_id, cliente_nome, telefone, itens }) => {
+    const nome = String(cliente_nome || '').trim();
+    const { cli, tel } = await garantirCliente(nome, cliente_id, telefone);
+    const limpo = itens.map(limparItem);
+    const sub = M.r2(limpo.reduce((s, i) => s + (Number(i.total) || 0), 0));
+    const hs = limpo.reduce((s, i) => s + (Number(i.horas) || 0), 0);
+    return store.salvar('pedidos', {
+      status: 'fila', posicao: maxPos() + 1, cliente_id: cli.id, cliente_nome: nome, telefone: tel || U.soDigitos(cli.telefone), itens: limpo,
+      subtotal: sub, desconto: 0, total: sub, entrada: 0, horas: Math.round(hs * 10000) / 10000, mesas: limpo.reduce((s, i) => s + (Number(i.mesas) || 0), 0), prazo: null, obs: ''
+    });
+  };
 
   P.editar = (pedido, pre) => {
     const novo = !pedido; const cfg = store.cfg;
@@ -342,12 +364,8 @@
       if (st.entrada > t.total + 0.001) { U.toast('A entrada é maior que o total', 'erro'); return; }
       const btns = d.el.querySelectorAll('.drawer-rodape button'); btns.forEach(b => b.disabled = true);
       try {
-        // cliente: cria se não existir, atualiza telefone
-        let cli = st.cliente_id ? store.estado.clientes.find(c => c.id === st.cliente_id) : store.estado.clientes.find(c => U.normal(c.nome) === U.normal(nome));
-        const tel = U.soDigitos(st.telefone);
-        if (!cli) cli = await store.salvar('clientes', { nome, telefone: tel });
-        else if (tel && U.soDigitos(cli.telefone) !== tel) cli = await store.salvar('clientes', Object.assign({}, cli, { telefone: tel }));
-        const limpo = itens.map(i => ({ id: i.id, catalogo_id: i.catalogo_id, codigo: i.codigo, descricao: i.descricao.trim(), qtd: i.qtd, base: i.base, valor_ref: i.valor_ref, preco_unit: M.r2(i.preco_unit), sugerido: i.sugerido, manual: !!i.manual, gramas: M.r2(i.gramas), horas: i.horas, mesas: i.mesas, lote: !!i.lote, total: i.total, origem: i.origem }));
+        const { cli, tel } = await garantirCliente(nome, st.cliente_id, st.telefone);
+        const limpo = itens.map(limparItem);
         const row = Object.assign({}, novo ? { status: 'fila', posicao: maxPos() + 1 } : pedido, {
           cliente_id: cli.id, cliente_nome: nome, telefone: tel, itens: limpo, subtotal: t.sub, desconto: t.desc, total: t.total,
           entrada: M.r2(st.entrada || 0), horas: Math.round(t.horas * 10000) / 10000, mesas: t.mesas, prazo: st.prazo || null, obs: st.obs || ''

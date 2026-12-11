@@ -6,61 +6,144 @@
   const NOMES = { filamento: 'Filamento', energia: 'Energia', depreciacao: 'Desgaste', trabalho: 'Trabalho', preparo: 'Preparo da mesa', extras: 'Extras' };
 
   /* ================= CALCULADORA ================= */
-  const calc = { catalogo_id: null, codigo: '', descricao: '', base: { peso_g: null, horas: null, mesa_qtd: null, mesa_peso_g: null, mesa_horas: null, extras: null }, qtd: 1, trabalhoH: '', markup: '' };
+  // Simulação simples (peça, peso, tempo, qtd) + ajustes recolhidos; orçamento no WhatsApp e pedido direto na mesma tela.
+  const calc = { catalogo_id: null, codigo: '', descricao: '', base: { peso_g: null, horas: null, mesa_qtd: null, mesa_peso_g: null, mesa_horas: null, extras: null }, qtd: 1, trabalhoH: '', markup: '', avancado: null, cliente_id: null, cliente_nome: '', telefone: '', feito: null };
   SP.calc = calc;
+  let atual = null; // último cálculo exibido { r, tab }
+  const temAjuste = () => { const b = calc.base; return !!(Number(b.mesa_qtd) || Number(b.mesa_peso_g) || Number(b.mesa_horas) || Number(b.extras) || calc.trabalhoH !== '' || calc.markup !== ''); };
   SP.views.calcular = {
     titulo: 'Calcular preço',
     render(el, params) {
       if (params.item) { const c = store.estado.catalogo.find(x => x.id === params.item); if (c) carregarItem(c); SP.app.params = {}; history.replaceState(null, '', '#/calcular'); }
       const cfg = store.cfg, b = calc.base;
+      const aberto = calc.avancado === null ? temAjuste() : calc.avancado;
       el.innerHTML = `
-        <div class="cab"><div><h1>Calcular preço</h1><p>Custo real por peça, com desconto automático para lote e mesa cheia.</p></div>
+        <div class="cab"><div><h1>Calcular preço</h1><p>Simule o preço, mande o orçamento no WhatsApp e registre o pedido, tudo aqui.</p></div>
           <div class="cab-acoes"><button class="btn" id="kLimpar">${icone('voltar')}<span class="rot">Limpar</span></button></div></div>
         <div class="grade g-calc">
           <div class="card"><div class="card-corpo campos">
-            <div class="campo"><label for="kPeca">Peça</label><div class="entrada"><span class="pre">${icone('busca')}</span><input id="kPeca" style="padding-left:36px" value="${esc(calc.descricao)}" placeholder="Buscar no catálogo (opcional)" autocomplete="off"><div class="sugestoes hidden" id="kSug"></div></div>${calc.codigo ? `<span class="dica">Do catálogo: <span class="codigo">${esc(calc.codigo)}</span></span>` : ''}</div>
-            <div class="c2">${U.campo({ id: 'kG', rotulo: 'Peso de 1 unidade', suf: 'g', valor: U.fmtCampoNum(b.peso_g), ph: '125,5', dica: 'Do fatiador, com suportes e purga.', attrs: 'data-b="peso_g"' })}${U.campo({ id: 'kH', rotulo: 'Tempo de 1 unidade', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.horas), ph: '1:30', dica: '1:30 ou 1,5 = uma hora e meia.', attrs: 'data-b="horas"' })}</div>
-            <div class="bloco">
-              <div class="bloco-tit">${icone('camadas')}Mesa cheia <span class="badge sem t-green" style="height:20px;margin-left:4px">deixa o lote mais barato</span></div>
-              <p>Monte a mesa cheia no Bambu Studio e copie quantas peças couberam, o peso e o tempo totais.</p>
-              <div class="c3">${U.campo({ id: 'kN', rotulo: 'Peças na mesa', suf: 'un', modo: 'numeric', valor: b.mesa_qtd || '', ph: '20', attrs: 'data-b="mesa_qtd"' })}${U.campo({ id: 'kMG', rotulo: 'Peso total', suf: 'g', valor: U.fmtCampoNum(b.mesa_peso_g), ph: '180', attrs: 'data-b="mesa_peso_g"' })}${U.campo({ id: 'kMH', rotulo: 'Tempo total', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.mesa_horas), ph: '6:00', attrs: 'data-b="mesa_horas"' })}</div>
+            <div class="campo"><label for="kPeca">Peça</label><div class="entrada"><span class="pre">${icone('busca')}</span><input id="kPeca" style="padding-left:36px" value="${esc(calc.descricao)}" placeholder="Buscar no catálogo ou digitar o nome" autocomplete="off"><div class="sugestoes hidden" id="kSug"></div></div>${calc.codigo ? `<span class="dica">Do catálogo: <span class="codigo">${esc(calc.codigo)}</span></span>` : ''}</div>
+            <div class="c3 k-simples">${U.campo({ id: 'kG', rotulo: 'Peso (1 un)', suf: 'g', valor: U.fmtCampoNum(b.peso_g), ph: '125,5', attrs: 'data-b="peso_g"' })}${U.campo({ id: 'kH', rotulo: 'Tempo (1 un)', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.horas), ph: '1:30', attrs: 'data-b="horas"' })}${U.campo({ id: 'kQ', rotulo: 'Quantidade', suf: 'un', modo: 'numeric', valor: calc.qtd, attrs: 'data-k="qtd"' })}</div>
+            <p class="faint" style="margin:-4px 0 0;font-size:12.5px">Peso e tempo vêm do fatiador. Tempo: 1:30 ou 1,5 = uma hora e meia.</p>
+            <button type="button" class="btn fantasma k-ajustes" id="kAjustes" aria-expanded="${aberto}">${icone('camadas')}<span>Ajustes: mesa cheia, markup, extras</span>${temAjuste() ? '<span class="badge sem t-green" style="height:20px">em uso</span>' : ''}<span class="k-seta">${aberto ? '▴' : '▾'}</span></button>
+            <div id="kAv" class="campos ${aberto ? '' : 'hidden'}">
+              <div class="bloco">
+                <div class="bloco-tit">${icone('camadas')}Mesa cheia <span class="badge sem t-green" style="height:20px;margin-left:4px">deixa o lote mais barato</span></div>
+                <p>Monte a mesa cheia no Bambu Studio e copie quantas peças couberam, o peso e o tempo totais.</p>
+                <div class="c3">${U.campo({ id: 'kN', rotulo: 'Peças na mesa', suf: 'un', modo: 'numeric', valor: b.mesa_qtd || '', ph: '20', attrs: 'data-b="mesa_qtd"' })}${U.campo({ id: 'kMG', rotulo: 'Peso total', suf: 'g', valor: U.fmtCampoNum(b.mesa_peso_g), ph: '180', attrs: 'data-b="mesa_peso_g"' })}${U.campo({ id: 'kMH', rotulo: 'Tempo total', suf: 'h', modo: 'text', valor: U.fmtCampoHoras(b.mesa_horas), ph: '6:00', attrs: 'data-b="mesa_horas"' })}</div>
+              </div>
+              <div class="c3">
+                ${U.campo({ id: 'kT', rotulo: 'Trabalho/hora', pre: 'R$', valor: calc.trabalhoH === '' ? '' : U.fmtCampoNum(calc.trabalhoH), ph: 'padrão ' + (U.fmtCampoNum(cfg.trabalhoH) || '0'), attrs: 'data-k="trabalhoH"' })}
+                ${U.campo({ id: 'kM', rotulo: 'Markup', suf: '%', valor: calc.markup === '' ? '' : U.fmtCampoNum(calc.markup), ph: 'padrão ' + U.fmtCampoNum(cfg.markup), attrs: 'data-k="markup"' })}
+                ${U.campo({ id: 'kE', rotulo: 'Extras/un', pre: 'R$', valor: U.fmtCampoNum(b.extras), ph: '0,00', attrs: 'data-b="extras"' })}
+              </div>
+              <p class="faint" style="margin:0;font-size:12.5px">Extras = argola, ímã, embalagem… (também recebem markup). Base: filamento ${moeda(cfg.custoFilamentoKg)}/kg · energia ${moeda(cfg.energiaH)}/h · desgaste ${moeda(cfg.depreciacaoH)}/h · preparo ${moeda(cfg.preparoMesa)}/mesa. <a href="#/config">Alterar</a></p>
             </div>
-            <div class="c3">
-              ${U.campo({ id: 'kQ', rotulo: 'Quantidade', suf: 'un', modo: 'numeric', valor: calc.qtd, attrs: 'data-k="qtd"' })}
-              ${U.campo({ id: 'kT', rotulo: 'Trabalho/hora', pre: 'R$', valor: calc.trabalhoH === '' ? '' : U.fmtCampoNum(calc.trabalhoH), ph: 'padrão ' + (U.fmtCampoNum(cfg.trabalhoH) || '0'), attrs: 'data-k="trabalhoH"' })}
-              ${U.campo({ id: 'kM', rotulo: 'Markup', suf: '%', valor: calc.markup === '' ? '' : U.fmtCampoNum(calc.markup), ph: 'padrão ' + U.fmtCampoNum(cfg.markup), attrs: 'data-k="markup"' })}
-            </div>
-            ${U.campo({ id: 'kE', rotulo: 'Extras por unidade', pre: 'R$', valor: U.fmtCampoNum(b.extras), ph: '0,00', dica: 'Argola, ímã, embalagem… também recebem markup.', attrs: 'data-b="extras"' })}
-            <p class="faint" style="margin:0;font-size:12.5px">Base: filamento ${moeda(cfg.custoFilamentoKg)}/kg · energia ${moeda(cfg.energiaH)}/h · desgaste ${moeda(cfg.depreciacaoH)}/h · preparo ${moeda(cfg.preparoMesa)}/mesa. <a href="#/config">Alterar</a></p>
           </div></div>
-          <div id="kRes"></div>
+          <div class="grade">
+            <div id="kRes"></div>
+            <div class="card hidden" id="kCli"><div class="card-cab"><div><h3>Enviar para o cliente</h3><div class="sub">Orçamento no WhatsApp ou pedido direto na fila</div></div></div>
+              <div class="card-corpo campos">
+                <div class="c2">
+                  <div class="campo"><label for="kCliente">Cliente</label><div class="entrada"><input id="kCliente" value="${esc(calc.cliente_nome)}" placeholder="Nome do cliente" autocomplete="off"><div class="sugestoes hidden" id="kCliSug"></div></div></div>
+                  ${U.campo({ id: 'kTel', rotulo: 'WhatsApp', valor: U.telefone(calc.telefone), modo: 'tel', ph: '(44) 99999-9999' })}
+                </div>
+                <div id="kFeito"></div>
+                <div class="k-botoes">
+                  <button class="btn zap" id="kZap">${icone('zap')}Enviar orçamento</button>
+                  <button class="btn" id="kRegistrar">${icone('pedidos')}Registrar pedido</button>
+                </div>
+                <div class="k-links">
+                  <a href="#" id="kDetalhar">${icone('calendario')}Pedido com prazo ou entrada</a>
+                  <a href="#" id="kCopiar">${icone('copiar')}Copiar orçamento</a>
+                  <a href="#" id="kSalvar">${icone('catalogo')}${calc.catalogo_id ? 'Atualizar no catálogo' : 'Salvar no catálogo'}</a>
+                </div>
+              </div></div>
+            <div id="kDet"></div>
+          </div>
         </div>`;
-      ligar(el); resultado(el);
+      ligar(el); ligarCliente(el); resultado(el);
     }
   };
   function carregarItem(c) {
-    Object.assign(calc, { catalogo_id: c.id, codigo: c.codigo, descricao: c.descricao, base: { peso_g: c.peso_g, horas: c.horas, mesa_qtd: c.mesa_qtd, mesa_peso_g: c.mesa_peso_g, mesa_horas: c.mesa_horas, extras: c.extras } });
+    Object.assign(calc, { catalogo_id: c.id, codigo: c.codigo, descricao: c.descricao, base: { peso_g: c.peso_g, horas: c.horas, mesa_qtd: c.mesa_qtd, mesa_peso_g: c.mesa_peso_g, mesa_horas: c.mesa_horas, extras: c.extras }, avancado: null, feito: null });
   }
   function ligar(el) {
     const $ = s => el.querySelector(s);
-    el.querySelectorAll('[data-b]').forEach(inp => inp.addEventListener('input', () => { const k = inp.dataset.b; const v = k.endsWith('horas') ? U.lerHoras(inp.value) : U.lerNum(inp.value); const ok = v === null || (v >= 0 && v < 1e7); inp.classList.toggle('invalido', !ok); if (ok) { calc.base[k] = v; resultado(el); } }));
-    el.querySelectorAll('[data-k]').forEach(inp => inp.addEventListener('input', () => { const k = inp.dataset.k; const v = U.lerNum(inp.value); if (k === 'qtd') { const n = Math.floor(v); inp.classList.toggle('invalido', !(n > 0)); calc.qtd = n > 0 ? Math.min(n, 100000) : 1; } else { const ok = v === null || v >= 0; inp.classList.toggle('invalido', !ok); if (ok) calc[k] = v === null ? '' : v; } resultado(el); }));
-    $('#kLimpar').onclick = () => { Object.assign(calc, { catalogo_id: null, codigo: '', descricao: '', base: {}, qtd: 1, trabalhoH: '', markup: '' }); SP.app.render(); };
+    const mudou = () => { calc.feito = null; resultado(el); };
+    el.querySelectorAll('[data-b]').forEach(inp => inp.addEventListener('input', () => { const k = inp.dataset.b; const v = k.endsWith('horas') ? U.lerHoras(inp.value) : U.lerNum(inp.value); const ok = v === null || (v >= 0 && v < 1e7); inp.classList.toggle('invalido', !ok); if (ok) { calc.base[k] = v; mudou(); } }));
+    el.querySelectorAll('[data-k]').forEach(inp => inp.addEventListener('input', () => { const k = inp.dataset.k; const v = U.lerNum(inp.value); if (k === 'qtd') { const n = Math.floor(v); inp.classList.toggle('invalido', !(n > 0)); calc.qtd = n > 0 ? Math.min(n, 100000) : 1; } else { const ok = v === null || v >= 0; inp.classList.toggle('invalido', !ok); if (ok) calc[k] = v === null ? '' : v; } mudou(); }));
+    $('#kLimpar').onclick = () => { Object.assign(calc, { catalogo_id: null, codigo: '', descricao: '', base: {}, qtd: 1, trabalhoH: '', markup: '', avancado: null, cliente_id: null, cliente_nome: '', telefone: '', feito: null }); SP.app.render(); };
+    $('#kAjustes').onclick = () => { const av = $('#kAv'); av.classList.toggle('hidden'); const ab = !av.classList.contains('hidden'); calc.avancado = ab; $('#kAjustes').setAttribute('aria-expanded', ab); $('#kAjustes .k-seta').textContent = ab ? '▴' : '▾'; };
     const iP = $('#kPeca'), sug = $('#kSug');
     iP.addEventListener('input', () => { calc.descricao = iP.value; if (calc.catalogo_id) { calc.catalogo_id = null; calc.codigo = ''; } const q = U.normal(iP.value.trim()); if (!q) return sug.classList.add('hidden'); const r = store.estado.catalogo.filter(c => U.normal(`${c.codigo} ${c.descricao}`).includes(q)).slice(0, 8); if (!r.length) return sug.classList.add('hidden'); sug.innerHTML = r.map(c => `<button type="button" data-cat="${c.id}"><span class="codigo">${esc(c.codigo)}</span><span style="flex:1">${esc(c.descricao)}</span>${c.peso_g ? `<span class="muted">${gramas(c.peso_g)}</span>` : ''}</button>`).join(''); sug.classList.remove('hidden'); });
     iP.addEventListener('blur', () => setTimeout(() => sug.classList.add('hidden'), 150));
     sug.addEventListener('mousedown', e => { const b = e.target.closest('[data-cat]'); if (!b) return; e.preventDefault(); carregarItem(store.estado.catalogo.find(c => c.id === b.dataset.cat)); SP.app.render(); });
   }
+  const primeiro = n => String(n || '').trim().split(/\s+/)[0] || '';
+  function itemAtual(r) {
+    const it = calc.catalogo_id ? SP.pedidos.itemDoCatalogo(Object.assign({}, store.estado.catalogo.find(c => c.id === calc.catalogo_id), calc.base), calc.qtd) : SP.pedidos.itemAvulso({ descricao: calc.descricao.trim() || 'Peça personalizada', qtd: calc.qtd, base: Object.assign({}, calc.base) });
+    if (Math.abs(it.sugerido - r.unitario) > 0.004) { it.manual = true; it.preco_unit = r.unitario; it.total = r.total; }
+    return it;
+  }
+  function mensagemOrcamento(r, tab) {
+    const nome = store.estado.empresa.nome, cli = primeiro(calc.cliente_nome);
+    const linhas = [cli ? `Olá, ${cli}! Segue o orçamento da *${nome}*:` : `*Orçamento — ${nome}*`, '', `Peça: ${calc.descricao.trim() || 'Peça personalizada'}`, `Quantidade: ${r.q} un`, `Valor unitário: ${moeda(r.unitario)}`, `*Total: ${moeda(r.total)}*`];
+    const outras = tab.filter(x => x.q !== r.q && x.economia >= 0.05).slice(0, 3);
+    if (outras.length) { linhas.push('', 'Quanto mais peças, menor o preço:'); outras.forEach(x => linhas.push(`• ${x.q} un — ${moeda(x.unitario)} cada`)); }
+    linhas.push('', 'Posso confirmar o pedido?');
+    if (store.cfg.instagram) linhas.push('', `Instagram: ${store.cfg.instagram}`);
+    return linhas.join('\n');
+  }
+  function ligarCliente(el) {
+    const $ = s => el.querySelector(s);
+    const iC = $('#kCliente'), sC = $('#kCliSug'), iT = $('#kTel');
+    iC.addEventListener('input', () => { calc.cliente_nome = iC.value; calc.cliente_id = null; iC.classList.remove('invalido'); const q = U.normal(iC.value.trim()); if (!q) return sC.classList.add('hidden'); const r = store.estado.clientes.filter(c => U.normal(c.nome + ' ' + c.telefone).includes(q)).slice(0, 6); if (!r.length) return sC.classList.add('hidden'); sC.innerHTML = r.map(c => `<button type="button" data-cli="${c.id}">${icone('clientes')}<span style="flex:1">${esc(c.nome)}</span><span class="muted">${esc(U.telefone(c.telefone))}</span></button>`).join(''); sC.classList.remove('hidden'); });
+    iC.addEventListener('blur', () => setTimeout(() => sC.classList.add('hidden'), 150));
+    sC.addEventListener('mousedown', e => { const b = e.target.closest('[data-cli]'); if (!b) return; e.preventDefault(); const c = store.estado.clientes.find(x => x.id === b.dataset.cli); Object.assign(calc, { cliente_id: c.id, cliente_nome: c.nome, telefone: c.telefone || '' }); iC.value = c.nome; iT.value = U.telefone(c.telefone); sC.classList.add('hidden'); });
+    iT.addEventListener('input', () => { calc.telefone = iT.value; });
+    iT.addEventListener('blur', () => { iT.value = U.telefone(iT.value); });
+    $('#kZap').onclick = () => { if (!atual) return; window.open(U.linkZap(calc.telefone, mensagemOrcamento(atual.r, atual.tab)), '_blank'); };
+    $('#kCopiar').onclick = async e => { e.preventDefault(); if (!atual) return; U.toast(await U.copiar(mensagemOrcamento(atual.r, atual.tab)) ? 'Orçamento copiado — cole no WhatsApp' : 'Não foi possível copiar', 'ok'); };
+    $('#kDetalhar').onclick = e => { e.preventDefault(); if (!atual) return; SP.pedidos.editar(null, { itens: [itemAtual(atual.r)], cliente: { id: calc.cliente_id, nome: calc.cliente_nome, telefone: calc.telefone } }); };
+    $('#kSalvar').onclick = e => {
+      e.preventDefault(); if (!atual) return;
+      const cat = calc.catalogo_id ? store.estado.catalogo.find(c => c.id === calc.catalogo_id) : null;
+      SP.catalogo.editar(Object.assign({}, cat || { codigo: '', descricao: calc.descricao, valor: atual.r.unitario }, calc.base, cat ? {} : { id: undefined }), { aoSalvar: c => { carregarItem(c); SP.app.render(); } });
+    };
+    $('#kRegistrar').onclick = async () => {
+      if (!atual) return;
+      if (!calc.cliente_nome.trim()) { iC.classList.add('invalido'); iC.focus(); return U.toast('Informe o cliente para registrar o pedido', 'erro'); }
+      const bt = $('#kRegistrar'); bt.disabled = true;
+      try {
+        const p = await SP.pedidos.registrar({ cliente_id: calc.cliente_id, cliente_nome: calc.cliente_nome, telefone: calc.telefone, itens: [itemAtual(atual.r)] });
+        calc.cliente_id = p.cliente_id; calc.feito = p.id;
+        U.toast(`Pedido #${p.numero} registrado na fila`);
+        mostrarFeito(el);
+      } catch (err) { U.toast('Não registrou: ' + err.message, 'erro'); }
+      finally { const b2 = el.querySelector('#kRegistrar'); if (b2) b2.disabled = false; }
+    };
+  }
+  function mostrarFeito(el) {
+    const box = el.querySelector('#kFeito'); if (!box) return;
+    const p = calc.feito && store.estado.pedidos.find(x => x.id === calc.feito);
+    if (!p) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="aviso t-green k-feito">${icone('check')}<span style="flex:1"><b>Pedido #${p.numero} na fila</b> · ${moeda(p.total)} · ${esc(p.cliente_nome)}</span><span class="k-feito-acoes"><button class="btn peq zap" id="kConfirmar">${icone('zap')}Enviar confirmação</button><button class="btn peq" id="kVerPedido">Ver pedido</button></span></div>`;
+    box.querySelector('#kConfirmar').onclick = () => window.open(U.linkZap(p.telefone, SP.pedidos.mensagemConfirmacao(p)), '_blank');
+    box.querySelector('#kVerPedido').onclick = () => SP.pedidos.editar(store.estado.pedidos.find(x => x.id === p.id));
+  }
   const opc = () => ({ trabalhoH: calc.trabalhoH, markup: calc.markup });
   const temMedidas = b => (Number(b.peso_g) > 0 && Number(b.horas) > 0) || (Number(b.mesa_qtd) >= 2 && Number(b.mesa_peso_g) > 0 && Number(b.mesa_horas) > 0);
   function resultado(el) {
-    const box = el.querySelector('#kRes'), b = calc.base, cfg = store.cfg;
+    const box = el.querySelector('#kRes'), det = el.querySelector('#kDet'), cli = el.querySelector('#kCli'), b = calc.base, cfg = store.cfg;
     if (!temMedidas(b)) {
-      box.innerHTML = `<div class="card">${SP.vazio('calc', 'Informe peso e tempo', 'Preencha o peso e o tempo de 1 unidade (ou da mesa cheia) para ver o preço, a composição do custo e a tabela por quantidade.')}</div>`;
+      atual = null; cli.classList.add('hidden'); det.innerHTML = '';
+      box.innerHTML = `<div class="card">${SP.vazio('calc', 'Informe peso e tempo', 'Preencha o peso e o tempo de 1 unidade para ver o preço e mandar o orçamento ao cliente.')}</div>`;
       return;
     }
     const r = M.calcular(b, calc.qtd, cfg, opc());
     const tab = M.tabela(b, cfg, opc(), calc.qtd);
+    atual = { r, tab };
     const maxP = Math.max(...Object.values(r.parcelas), 0.01);
     const lote = Number(b.mesa_qtd) >= 2 && Number(b.mesa_peso_g) > 0 && Number(b.mesa_horas) > 0;
     box.innerHTML = `
@@ -70,36 +153,19 @@
           <div class="linha" style="margin-top:8px;opacity:.8"><span>${horas(r.horas)} de impressão</span><span>${gramas(r.gramas)}</span>${lote ? `<span>${r.mesas} mesa${r.mesas > 1 ? 's' : ''}</span>` : ''}</div>
         </div>
         ${cfg.custoFilamentoKg ? '' : `<div class="aviso t-amber">${icone('alerta')}<span>Filamento sem custo na base. <a href="#/config">Configure a base de custos</a> para o preço ficar certo.</span></div>`}
-        <div class="card"><div class="card-cab"><div><h3>Composição do custo</h3><div class="sub">${r.q} unidade${r.q > 1 ? 's' : ''} · custo ${moeda(r.custoUnit)}/un</div></div></div><div class="card-corpo composicao">
-          ${Object.entries(r.parcelas).filter(([k, v]) => v > 0 || ['filamento', 'energia', 'trabalho'].includes(k)).map(([k, v]) => `<div class="comp-linha"><span class="muted">${NOMES[k]}</span><span class="trilho"><i style="width:${Math.round(v / maxP * 100)}%;background:${CORES[k]}"></i></span><span class="num" style="text-align:right">${moeda(v)}</span></div>`).join('')}
-        </div></div>
-        <div class="card"><div class="card-cab"><div><h3>Preço por quantidade</h3><div class="sub">${lote ? 'Mesas cheias usam o consumo real da mesa' : 'Informe a mesa cheia para liberar o desconto de lote'}</div></div></div>
+      </div>`;
+    cli.classList.remove('hidden');
+    mostrarFeito(el);
+    det.innerHTML = `
+      <div class="grade">
+        <div class="card"><div class="card-cab"><div><h3>Preço por quantidade</h3><div class="sub">${lote ? 'Mesas cheias usam o consumo real da mesa' : 'Abra “Ajustes” e informe a mesa cheia para liberar o desconto de lote'}</div></div></div>
           <div class="tabela-wrap" style="margin-top:12px"><table class="t"><thead><tr><th>Qtd</th><th class="dir">Por unidade</th><th class="dir">Total</th><th class="dir">Economia</th></tr></thead><tbody>
           ${tab.map(x => `<tr class="${x.q === r.q ? 'destaque' : ''}"><td class="num"><b>${x.q}</b>${lote && x.q % b.mesa_qtd === 0 ? ` <span class="faint" style="font-size:12px">${x.q / b.mesa_qtd} mesa${x.q / b.mesa_qtd > 1 ? 's' : ''}</span>` : ''}</td><td class="dir num">${moeda(x.unitario)}</td><td class="dir num">${moeda(x.total)}</td><td class="dir num">${x.economia >= 0.005 ? `<span class="economia">−${Math.round(x.economia * 100)}%</span>` : '<span class="faint">—</span>'}</td></tr>`).join('')}
           </tbody></table></div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn pri" id="kPedido">${icone('pedidos')}Criar pedido</button>
-          <button class="btn" id="kSalvar">${icone('catalogo')}${calc.catalogo_id ? 'Atualizar no catálogo' : 'Salvar no catálogo'}</button>
-          <button class="btn" id="kCopiar">${icone('copiar')}Copiar orçamento</button>
-        </div>
+        <div class="card"><div class="card-cab"><div><h3>Composição do custo</h3><div class="sub">${r.q} unidade${r.q > 1 ? 's' : ''} · custo ${moeda(r.custoUnit)}/un</div></div></div><div class="card-corpo composicao">
+          ${Object.entries(r.parcelas).filter(([k, v]) => v > 0 || ['filamento', 'energia', 'trabalho'].includes(k)).map(([k, v]) => `<div class="comp-linha"><span class="muted">${NOMES[k]}</span><span class="trilho"><i style="width:${Math.round(v / maxP * 100)}%;background:${CORES[k]}"></i></span><span class="num" style="text-align:right">${moeda(v)}</span></div>`).join('')}
+        </div></div>
       </div>`;
-    box.querySelector('#kPedido').onclick = () => {
-      const it = calc.catalogo_id ? SP.pedidos.itemDoCatalogo(Object.assign({}, store.estado.catalogo.find(c => c.id === calc.catalogo_id), calc.base), calc.qtd) : SP.pedidos.itemAvulso({ descricao: calc.descricao || 'Peça personalizada', qtd: calc.qtd, base: Object.assign({}, calc.base) });
-      if (Math.abs(it.sugerido - r.unitario) > 0.004) { it.manual = true; it.preco_unit = r.unitario; it.total = r.total; }
-      SP.pedidos.editar(null, { itens: [it] });
-    };
-    box.querySelector('#kSalvar').onclick = () => {
-      const atual = calc.catalogo_id ? store.estado.catalogo.find(c => c.id === calc.catalogo_id) : null;
-      SP.catalogo.editar(Object.assign({}, atual || { codigo: '', descricao: calc.descricao, valor: r.unitario }, calc.base, atual ? {} : { id: undefined }), { aoSalvar: c => { carregarItem(c); SP.app.render(); } });
-    };
-    box.querySelector('#kCopiar').onclick = async () => {
-      const nome = store.estado.empresa.nome;
-      const linhas = [`*Orçamento — ${nome}*`, '', `Peça: ${calc.descricao || 'Peça personalizada'}`, `Quantidade: ${r.q} un`, `Valor unitário: ${moeda(r.unitario)}`, `*Total: ${moeda(r.total)}*`];
-      const outras = tab.filter(x => x.q !== r.q && x.economia >= 0.05).slice(0, 3);
-      if (outras.length) { linhas.push('', 'Quanto mais peças, menor o preço:'); outras.forEach(x => linhas.push(`• ${x.q} un — ${moeda(x.unitario)} cada`)); }
-      if (store.cfg.instagram) linhas.push('', `Instagram: ${store.cfg.instagram}`);
-      U.toast(await U.copiar(linhas.join('\n')) ? 'Orçamento copiado — cole no WhatsApp' : 'Não foi possível copiar', 'ok');
-    };
   }
 
   /* ================= CATÁLOGO ================= */
